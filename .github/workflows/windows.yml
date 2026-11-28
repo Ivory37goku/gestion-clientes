@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,6 +21,33 @@ jobs:
         run: npm ci
       - name: Build Windows installer
         run: npm run dist:win:setup
+      - name: Install and launch the packaged app
+        shell: pwsh
+        run: |
+          $installer = @(Get-ChildItem desktop-dist -File -Filter "*.exe")
+          if ($installer.Count -ne 1) { throw "Expected one NSIS installer" }
+          $installPath = Join-Path $env:RUNNER_TEMP "gestion-clientes-smoke"
+          $install = Start-Process -FilePath $installer[0].FullName -ArgumentList "/S /D=$installPath" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer exited with code $($install.ExitCode)" }
+          $appPath = Join-Path $installPath "Gestión Clientes.exe"
+          if (!(Test-Path $appPath -PathType Leaf)) { throw "Installed application was not found" }
+          $app = Start-Process -FilePath $appPath -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(45)
+            do {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "Application exited before opening its window" }
+              if ($app.MainWindowTitle -like "*Gestión Clientes*") { break }
+            } while ((Get-Date) -lt $deadline)
+            if ($app.MainWindowTitle -notlike "*Gestión Clientes*") { throw "Application window did not open" }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+          }
+          $uninstaller = @(Get-ChildItem $installPath -File -Filter "Uninstall*.exe")
+          if ($uninstaller.Count -ne 1) { throw "Expected one uninstaller" }
+          $uninstall = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList "/S" -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path $appPath)) { throw "Uninstallation did not complete" }
       - uses: actions/upload-artifact@v4
         with:
           name: gestion-clientes-windows
