@@ -34,6 +34,7 @@ test('agenda month end is calendar correct across daylight-saving months', () =>
   assert.equal(Core.monthEndKey('2024-03'), '2024-03-31');
   assert.equal(Core.monthEndKey('2024-10'), '2024-10-31');
   assert.equal(Core.monthEndKey('2026-02'), '2026-02-28');
+  assert.equal(Core.monthEndKey('2028-02'), '2028-02-29');
   assert.throws(() => Core.monthEndKey('2026-13'));
 });
 

@@ -8,6 +8,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -33,10 +34,15 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.util.UUID;
 
 public final class MainActivity extends Activity {
     private static final String LOCAL_HOST = "appassets.androidplatform.net";
@@ -503,6 +509,52 @@ public final class MainActivity extends Activity {
                 return;
             }
             runOnUiThread(() -> promptForSave(bytes, fileName, mimeType, requestId));
+        }
+
+        @JavascriptInterface
+        public boolean sharePdf(String encoded, String fileName) {
+            if (encoded == null || encoded.length() > (MAX_DOWNLOAD_BYTES * 4L / 3L) + 16) return false;
+            try {
+                byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
+                if (bytes.length < 5 || bytes.length > MAX_DOWNLOAD_BYTES ||
+                        bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D' || bytes[3] != 'F' || bytes[4] != '-') {
+                    return false;
+                }
+                File root = new File(getCacheDir(), "shared-pdf");
+                File[] previous = root.listFiles();
+                long cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
+                if (previous != null) {
+                    for (File folder : previous) {
+                        File[] files = folder.lastModified() < cutoff ? folder.listFiles() : null;
+                        if (files == null) continue;
+                        for (File file : files) file.delete();
+                        folder.delete();
+                    }
+                }
+                File folder = new File(root, UUID.randomUUID().toString());
+                if (!folder.mkdirs()) return false;
+                String name = safeFileName(fileName);
+                if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) name += ".pdf";
+                File pdf = new File(folder, name);
+                try (FileOutputStream destination = new FileOutputStream(pdf)) {
+                    destination.write(bytes);
+                }
+                Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".shared-pdf", pdf);
+                Intent share = new Intent(Intent.ACTION_SEND).setType("application/pdf");
+                share.putExtra(Intent.EXTRA_STREAM, uri);
+                share.setClipData(ClipData.newUri(getContentResolver(), name, uri));
+                share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(() -> {
+                    try {
+                        startActivity(Intent.createChooser(share, "Compartir PDF"));
+                    } catch (ActivityNotFoundException error) {
+                        Toast.makeText(MainActivity.this, "No hay una aplicación para compartir el PDF.", Toast.LENGTH_LONG).show();
+                    }
+                });
+                return true;
+            } catch (IllegalArgumentException | IOException error) {
+                return false;
+            }
         }
 
         @JavascriptInterface

@@ -1,10 +1,12 @@
 'use strict';
 
-const CACHE = 'gestion-clientes-v33';
+const CACHE = 'gestion-clientes-v41';
 const ASSETS = [
   './',
   './index.html',
   './core.js',
+  './delivery.js',
+  './vendor/pdf-lib.min.js',
   './cliente.html',
   './styles.css',
   './app.js',
