@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./brand-icon.svg" data-brand-favicon>
   <link rel="alternate icon" href="./icon-192.png" data-brand-favicon>
   <link rel="apple-touch-icon" href="./icon-192.png" data-brand-favicon>
-  <link rel="stylesheet" href="./styles.css?v=1.0.25">
+  <link rel="stylesheet" href="./styles.css?v=1.0.34">
   <title>Gestión Clientes</title>
 </head>
 <body>
@@ -31,6 +31,7 @@
         <p class="nav-caption">COMERCIAL</p>
         <button class="nav-item" data-view="leads"><span class="nav-icon">✳</span>Leads<span class="nav-count" id="leads-count"></span></button>
         <button class="nav-item" data-view="clients"><span class="nav-icon">♙</span>Clientes</button>
+        <button class="nav-item" data-view="inbox"><span class="nav-icon">✉</span>Bandeja</button>
         <button class="nav-item" data-view="quotes"><span class="nav-icon">▤</span>Presupuestos</button>
         <p class="nav-caption">OPERACIONES</p>
         <button class="nav-item" data-view="works"><span class="nav-icon">▦</span>Obras</button>
@@ -79,7 +80,9 @@
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
   <script src="./supabase-config.js"></script>
   <script src="./vendor/supabase.js"></script>
-  <script src="./core.js"></script>
-  <script src="./app.js?v=1.0.25"></script>
+  <script src="./core.js?v=1.0.34"></script>
+  <script src="./vendor/pdf-lib.min.js"></script>
+  <script src="./delivery.js?v=1.0.34"></script>
+  <script src="./app.js?v=1.0.34"></script>
 </body>
 </html>

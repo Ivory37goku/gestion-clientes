@@ -62,7 +62,7 @@ grant select, insert, update, delete on table public.gestion_clientes_quote_shar
 create index if not exists gestion_clientes_quote_shares_owner_quote_idx
   on public.gestion_clientes_quote_shares (owner_id, quote_id, created_at desc);
 notify pgrst, 'reload schema';`;
-  const COLLECTIONS = ['leads', 'clients', 'works', 'tasks', 'quotes', 'invoices', 'payments', 'expenses', 'events', 'documents', 'team'];
+  const COLLECTIONS = CORE.COLLECTIONS;
   const ACTIVITY_TYPES = ['Llamada', 'WhatsApp', 'Correo', 'Visita', 'Reunión', 'Nota'];
   const CANARY_ISLANDS = ['Gran Canaria', 'Tenerife', 'Lanzarote', 'Fuerteventura', 'La Palma', 'La Gomera', 'El Hierro', 'La Graciosa'];
   const GRAFCAN_CONFIG_URL = 'https://www.grafcan.es/files/wmsjson/callejero_v10.json';
@@ -89,16 +89,39 @@ notify pgrst, 'reload schema';`;
     market: { label: 'GreenExperts · desglose residencial fotovoltaico 2026', url: 'https://greenexperts.es/guia-precios/placas-solares/precio-instalacion-fotovoltaica-5-kw/' },
     prices: { label: 'GreenExperts · desglose fotovoltaico 2026', url: 'https://greenexperts.es/guia-precios/placas-solares/instalar-placas-solares/' },
     cype: { label: 'CYPE · coste directo de mano de obra', url: 'https://www.generadordeprecios.info/obra_nueva/Instalaciones/Electricas/Puesta_a_tierra/Red_de_equipotencialidad.html' },
+    ciec: { label: 'CIEC · Instalaciones Canarias 2026', url: 'https://www.fundacionciec.es/index.php?Itemid=86&id=1&layout=blog&option=com_content&view=section' },
     coelca: { label: 'Coelca · tarifa de compra de la empresa', url: 'https://coelca.es/175-energia-solar' },
     preoc: { label: 'PREOC 2026 · módulo fotovoltaico 450 Wp instalado', url: 'https://www.preoc.es/base_de_precios/D45AG160/PANEL%20ERA%20450W%2024V%20MONOCRISTALINO%20PERC' },
     travel: { label: 'Tarifa publicada en Tenerife · consulta noviembre 2026', url: 'https://okservice.es/servicios/energias-renovables-tenerife' },
+    obramat: { label: 'OBRAMAT · precio público de material', url: 'https://www.obramat.es/fotovoltaica/paneles-solares/' },
     retailBoards: { label: 'El Almacén Fotovoltaico · cuadros y protecciones', url: 'https://elalmacenfotovoltaico.com/37-cuadros-y-protecciones' },
     retailAccessories: { label: 'El Almacén Fotovoltaico · accesorios solares', url: 'https://elalmacenfotovoltaico.com/27-accesorios-y-componentes' },
     retailCables: { label: 'El Almacén Fotovoltaico · cableado y conexiones', url: 'https://elalmacenfotovoltaico.com/36-cableado-solar-y-conexiones' },
     retailStructures: { label: 'El Almacén Fotovoltaico · estructura Sunfer', url: 'https://elalmacenfotovoltaico.com/estructura-cubierta-de-teja/11-kit-4-soporte-coplanar-atornillado-para-cubierta-de-teja-sunfer-01v4.html' }
   };
   const RETAIL_PVP_NET_NOTE = 'Referencia de PVP minorista publicada con IVA peninsular incluido; el precio de esta partida se guarda como base neta orientativa y la app añade el IGIC configurado. No es el coste negociado de Coelca: importa tu tarifa para calcular el margen. Confirma modelo, stock y transporte a Canarias.';
+  const OBRAMAT_REFERENCE_NOTE = 'Importe publicado sin IGIC · consultado el 25/11/2026. Confirma el precio final y stock seleccionando el almacén de Tenerife. Montaje y transporte aparte.';
   const SOLAR_QUOTE_CATALOG = [
+    { id: 'retail-obramat-sunfer03v1', group: 'estructuras', category: 'Material', description: 'Soporte coplanar Sunfer 03V1 para 1 módulo · OBRAMAT', unit: 'ud', unitCost: 27.10, costOnly: true, defaultQuantity: 1, range: '29,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/soportes-placa-solar/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-sunfer03v3', group: 'estructuras', category: 'Material', description: 'Soporte coplanar Sunfer 03V3 para 3 módulos · OBRAMAT', unit: 'kit', unitCost: 84.11, costOnly: true, defaultQuantity: 1, range: '90,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/soportes-placa-solar/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-sunfer03v5', group: 'estructuras', category: 'Material', description: 'Soporte coplanar Sunfer 03V5 para 5 módulos · OBRAMAT', unit: 'kit', unitCost: 137.38, costOnly: true, defaultQuantity: 1, range: '147,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/soportes-placa-solar/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-sunfer01v3', group: 'estructuras', category: 'Material', description: 'Soporte coplanar Sunfer 01V3 CLIP para 3 módulos · OBRAMAT', unit: 'kit', unitCost: 101.87, costOnly: true, defaultQuantity: 1, range: '109,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/soportes-placa-solar/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-sunfer01v4', group: 'estructuras', category: 'Material', description: 'Soporte coplanar Sunfer 01V4 CLIP para 4 módulos · OBRAMAT', unit: 'kit', unitCost: 129.91, costOnly: true, defaultQuantity: 1, range: '139,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/soportes-placa-solar/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-sunfer01v5', group: 'estructuras', category: 'Material', description: 'Soporte coplanar Sunfer 01V5 CLIP para 5 módulos · OBRAMAT', unit: 'kit', unitCost: 154.21, costOnly: true, defaultQuantity: 1, range: '165,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/soportes-placa-solar/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-sunferg13600', group: 'estructuras', category: 'Material', description: 'Perfil Sunfer G1 de 3,6 m · OBRAMAT', unit: 'ud', unitCost: 28.04, costOnly: true, defaultQuantity: 1, range: '30,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/soportes-placa-solar/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-huawei8', group: 'inversores', category: 'Material', description: 'Inversor híbrido monofásico Huawei SUN2000-8K-LC0 · 8 kW · OBRAMAT', unit: 'ud', unitCost: 1214.02, costOnly: true, defaultQuantity: 1, range: '1.299,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/inversores-solares/inversores-de-red/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-huawei10', group: 'inversores', category: 'Material', description: 'Inversor híbrido monofásico Huawei SUN2000-10K-LC0 · 10 kW · OBRAMAT', unit: 'ud', unitCost: 1307.48, costOnly: true, defaultQuantity: 1, range: '1.399,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/inversores-solares/inversores-de-red/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-victron5000', group: 'inversores', category: 'Material', description: 'Inversor cargador Victron MultiPlus-II 48/5000/70-50 · OBRAMAT', unit: 'ud', unitCost: 625.23, costOnly: true, defaultQuantity: 1, range: '669,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/productos/bateria-litio-3-5kwh-48v-pylontech-us3000c-10928204.html', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-pylontech3500', group: 'baterias', category: 'Material', description: 'Batería LFP Pylontech US3000C de 3,5 kWh y 48 V · OBRAMAT', unit: 'ud', unitCost: 686.92, costOnly: true, defaultQuantity: 1, range: '735,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/bateria-placa-solar/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-eleksolgel250', group: 'baterias', category: 'Material', description: 'Batería gel Eleksol de 12 V y 250 Ah C100 · OBRAMAT', unit: 'ud', unitCost: 247.66, costOnly: true, defaultQuantity: 1, range: '265,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/bateria-placa-solar/baterias-solares/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-eleksolgel300', group: 'baterias', category: 'Material', description: 'Batería gel Eleksol de 12 V y 300 Ah C100 · OBRAMAT', unit: 'ud', unitCost: 297.20, costOnly: true, defaultQuantity: 1, range: '318,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/bateria-placa-solar/baterias-solares/', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-solarred10', group: 'electricos', category: 'Material', description: 'Cable solar H1Z2Z2-K 10 mm² rojo · rollo de 100 m · OBRAMAT', unit: 'rollo', unitCost: 116.82, costOnly: true, defaultQuantity: 1, range: '125,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/cable-solar/?p=1', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-solarblack10', group: 'electricos', category: 'Material', description: 'Cable solar H1Z2Z2-K 10 mm² negro · rollo de 100 m · OBRAMAT', unit: 'rollo', unitCost: 140.19, costOnly: true, defaultQuantity: 1, range: '150,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/cable-solar/?p=1', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-huaweidongle', group: 'equipos', category: 'Material', description: 'Módulo de comunicaciones Huawei Smart Dongle WLAN-FE · OBRAMAT', unit: 'ud', unitCost: 54.21, costOnly: true, defaultQuantity: 1, range: '58,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/paneles-solares/kit-solar-p.html', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-solarbloc-clamp', group: 'estructuras', category: 'Material', description: 'Presor central Solarbloc 30–35 mm · pack de 2 · OBRAMAT', unit: 'pack', unitCost: 5.37, costOnly: true, defaultQuantity: 1, range: '5,75 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/paneles-solares/solar-p.html', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-eleksol200', group: 'modulos', category: 'Material', description: 'Panel Eleksol 200 W · OBRAMAT', unit: 'ud', unitCost: 58.88, costOnly: true, defaultQuantity: 1, range: '63,00 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/fotovoltaica/paneles-solares/placas-fotovoltaicas-p.html', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-solera25', group: 'electricos', category: 'Material', description: 'Magnetotérmico Solera 1P+N 25 A · OBRAMAT', unit: 'ud', unitCost: 6.82, costOnly: true, defaultQuantity: 1, range: '7,30 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/electricidad/registro-electrico/cajas-de-mecanismos/mecanismo-electricidad-p.html', sourceNote: OBRAMAT_REFERENCE_NOTE },
+    { id: 'retail-obramat-resi932', group: 'electricos', category: 'Material', description: 'Magnetotérmico Schneider Resi9 2P 32 A · OBRAMAT', unit: 'ud', unitCost: 7.71, costOnly: true, defaultQuantity: 1, range: '8,25 € con IGIC · PVP publicado', source: 'obramat', sourceUrl: 'https://www.obramat.es/electricidad/proteccion/interruptores-magnetotermicos/?p=1', sourceNote: OBRAMAT_REFERENCE_NOTE },
     { id: 'kit-3kwp', group: 'kits', category: 'Otros', description: 'Instalación fotovoltaica residencial 3 kWp sin batería · llave en mano', unit: 'servicio', unitPrice: 5000, defaultQuantity: 1, range: '4.500–5.500 €', source: 'canary', sourceNote: 'Incluye sistema y montaje según la referencia publicada. No lo combines con las mismas partidas desglosadas.' },
     { id: 'kit-5kwp', group: 'kits', category: 'Otros', description: 'Instalación fotovoltaica residencial 5 kWp sin batería · llave en mano', unit: 'servicio', unitPrice: 7000, defaultQuantity: 1, range: '6.000–8.000 €', source: 'canary', sourceNote: 'Incluye sistema y montaje según la referencia publicada. No lo combines con las mismas partidas desglosadas.' },
     { id: 'kit-5kwp-battery', group: 'kits', category: 'Otros', description: 'Instalación fotovoltaica 5 kWp con batería 5 kWh · llave en mano', unit: 'servicio', unitPrice: 10250, defaultQuantity: 1, range: '9.000–11.500 €', source: 'canary', sourceNote: 'Paquete completo con batería. No lo combines con las mismas partidas desglosadas.' },
@@ -219,7 +242,7 @@ notify pgrst, 'reload schema';`;
   const TASK_CATEGORIES = ['General', 'Incidencia', 'Mantenimiento', 'Checklist'];
   const STATUS = {
     lead: ['Nuevo', 'Contactado', 'Cualificado', 'Propuesta enviada', 'Ganado', 'Perdido'],
-    work: ['Pendiente', 'Planificada', 'En curso', 'Pausada', 'Terminada', 'Cancelada'],
+    work: ['Pendiente', 'Planificada', 'En curso', 'Pausada', 'Terminada', 'Entregada', 'Cancelada'],
     task: ['Pendiente', 'En curso', 'En espera', 'En revisión', 'Hecha', 'Cancelada'],
     quote: ['Borrador', 'Enviada', 'Aceptada', 'Rechazada', 'Vencida'],
     invoice: ['Borrador', 'Emitida', 'Parcial', 'Pagada', 'Vencida']
@@ -952,6 +975,7 @@ notify pgrst, 'reload schema';`;
     $('#visits-count').textContent = String(visitsDue || '');
     const root = $('#view-root');
     root.innerHTML = view === 'dashboard' ? renderDashboard()
+      : view === 'inbox' ? renderInbox()
       : view === 'myday' ? renderMyDay()
       : view === 'agenda' ? renderAgenda()
       : view === 'visits' ? renderVisits()
@@ -983,6 +1007,82 @@ notify pgrst, 'reload schema';`;
   }
   function amountEnd(value, date) { return '<div><div class="row-amount">' + esc(money(value)) + '</div><div class="row-date">' + esc(date || '') + '</div></div>'; }
 
+  const INBOX_KEY = 'gestion_clientes_inbox_v1';
+  TITLES.inbox = 'Bandeja';
+  function migrateInbox() {
+    try {
+      const pending = localStorage.getItem(INBOX_KEY);
+      if (!pending) return;
+      const legacy = JSON.parse(pending);
+      if (!Array.isArray(legacy)) throw new Error('Formato de bandeja inválido');
+      const known = new Set(data.inbox.map(entry => entry.id));
+      const entries = CORE.migrateInboxEntries(legacy).filter(entry => !known.has(entry.id));
+      if (entries.length && !commitChange(() => { data.inbox.push(...entries); })) return;
+      localStorage.removeItem(INBOX_KEY);
+      mirrorBridgeStorage();
+    } catch (_) { toast('No se pudo importar la bandeja anterior. Se conserva la copia local.', 'bad'); }
+  }
+
+  function readInbox() {
+    const groups = new Map();
+    for (const entry of data.inbox) {
+      if (!['lead', 'client'].includes(entry.type) || !entry.contactId) continue;
+      const id = entry.type + ':' + entry.contactId;
+      if (!groups.has(id)) groups.set(id, { id, type: entry.type, contactId: entry.contactId, messages: [] });
+      if (typeof entry.text === 'string' && entry.text) groups.get(id).messages.push(entry);
+    }
+    return Array.from(groups.values(), thread => {
+      thread.messages.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || a.id.localeCompare(b.id));
+      return thread;
+    });
+  }
+
+  function renderInbox() {
+    const heading = '<div class="page-head"><div><h1>Bandeja</h1><p class="page-sub">Guarda borradores y mensajes manuales. Se sincronizan al usar la misma cuenta en el PC y el móvil.</p></div><div class="head-actions">' + (cloudUser ? btn('Sincronizar ahora', 'cloud-sync', 'btn-sm') : '') + assistantButton('inbox', '', 'Redactar con IA local') + '</div></div>';
+    let threads;
+    try { threads = readInbox(); }
+    catch (_) { return heading + card('Bandeja no disponible', '<p>Revisa el almacenamiento de este dispositivo.</p>'); }
+    const contacts = [['lead', data.leads], ['client', data.clients]].flatMap(([type, rows]) => rows.map(row =>
+      '<option value="' + esc(type + ':' + row.id) + '">' + (type === 'lead' ? 'Lead · ' : 'Cliente · ') + esc(row.name || row.company || '') + '</option>')).join('');
+    const create = '<form id="inbox-create"><div class="field"><label for="inbox-contact">Vincular ficha</label><select id="inbox-contact" name="contact" required><option value="">Selecciona lead o cliente</option>' + contacts + '</select></div><button class="btn btn-primary" type="submit">Crear conversación</button></form>';
+    const rows = threads.map(thread => {
+      const lead = thread.type === 'lead' ? data.leads.find(row => row.id === thread.contactId) : null;
+      const clientId = thread.type === 'client' ? thread.contactId : lead && lead.clientId;
+      const client = data.clients.find(row => row.id === clientId);
+      const contact = client || lead;
+      const messages = thread.messages.map(message => {
+        const url = message.draft && contact && whatsappUrl(contact.phone, message.text);
+        return '<div class="inbox-message"><strong>' + (message.draft ? 'Borrador' : 'Mensaje recibido · registro manual') + '</strong><p>' + esc(message.text) + '</p>' +
+          (url ? '<a class="btn btn-sm" href="' + esc(url) + '" target="_blank" rel="noopener">Revisar en WhatsApp</a>' : '') + '</div>';
+      }).join('');
+      const link = contact ? btn('Abrir ficha', 'detail', 'btn-sm', ' data-type="' + (client ? 'client' : 'lead') + '" data-id="' + esc(contact.id) + '"') : '<span class="muted">Ficha no disponible</span>';
+      const form = '<form class="inbox-message-form" data-thread-id="' + esc(thread.id) + '"><div class="field"><label>Tipo<select name="direction"><option value="incoming">Mensaje recibido</option><option value="draft">Borrador de respuesta</option></select></label></div><div class="field"><label>Texto<textarea name="text" required maxlength="4000" rows="3"></textarea></label></div><button type="submit" class="btn btn-sm">Guardar en bandeja</button></form>';
+      return card(contact && (contact.name || contact.company) || 'Conversación', '<div class="inbox-history">' + messages + '</div>' + form, 'WhatsApp', link);
+    }).join('');
+    return heading + card('Nueva conversación manual', create) + rows;
+  }
+
+  function saveInboxForm(form) {
+    const fields = new FormData(form);
+    const threads = readInbox();
+    let entry;
+    if (form.id === 'inbox-create') {
+      const [type, ...parts] = String(fields.get('contact') || '').split(':');
+      const contactId = parts.join(':');
+      const contacts = type === 'lead' ? data.leads : type === 'client' ? data.clients : [];
+      if (!contacts.some(record => record.id === contactId)) return toast('Selecciona una ficha válida.', 'bad');
+      if (threads.some(row => row.type === type && row.contactId === contactId)) return toast('Ya existe una conversación para esta ficha.', 'bad');
+      entry = { type, contactId };
+    } else {
+      const thread = threads.find(row => row.id === form.dataset.threadId);
+      const content = String(fields.get('text') || '').trim();
+      if (!thread || !content || content.length > 4000) return toast('Introduce un mensaje válido.', 'bad');
+      entry = { type: thread.type, contactId: thread.contactId, text: content, draft: fields.get('direction') === 'draft' };
+    }
+    const timestamp = nowIso();
+    if (commitChange(() => { data.inbox.push({ ...entry, id: uid(), createdAt: timestamp, updatedAt: timestamp }); })) render();
+  }
+
   function renderDashboard() {
     const activeWorks = data.works.filter(w => w.status === 'En curso').length;
     const openLeads = data.leads.filter(l => !['Ganado', 'Perdido'].includes(l.stage));
@@ -990,7 +1090,7 @@ notify pgrst, 'reload schema';`;
     const outstandingTotal = data.invoices.reduce((s, i) => s + outstanding(i), 0);
     const dueTasks = data.tasks.filter(t => isTaskOpen(t) && t.due).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 5);
     const followups = data.leads.filter(l => l.stage !== 'Ganado' && l.stage !== 'Perdido' && l.nextDate).sort((a, b) => a.nextDate.localeCompare(b.nextDate)).slice(0, 5);
-    const workRows = data.works.filter(w => !['Terminada', 'Cancelada'].includes(w.status)).sort((a, b) => (a.end || '9999').localeCompare(b.end || '9999')).slice(0, 4);
+    const workRows = data.works.filter(w => !['Terminada', 'Entregada', 'Cancelada'].includes(w.status)).sort((a, b) => (a.end || '9999').localeCompare(b.end || '9999')).slice(0, 4);
     const pipeline = STATUS.lead.slice(0, 4).map(stage => {
       const subset = openLeads.filter(l => l.stage === stage);
       const max = Math.max(1, ...STATUS.lead.slice(0, 4).map(s => openLeads.filter(l => l.stage === s).length));
@@ -1031,7 +1131,7 @@ notify pgrst, 'reload schema';`;
     const urgentIncidents = data.tasks.filter(t => t.category === 'Incidencia' && isTaskOpen(t) && t.priority === 'Alta').map(t => ({ type: 'task', id: t.id, rank: t.due && t.due < today ? t.due : today, title: t.title || 'Incidencia urgente', detail: 'Incidencia de prioridad alta' + (t.due ? ' · vence ' + dateFmt(t.due) : '') }));
     const events = data.events.filter(e => e.date === today).map(e => ({ type: 'event', id: e.id, rank: e.date + (e.time || ''), title: e.title || 'Cita de hoy', detail: [e.time, e.kind, workName(e.workId) || selected(data.clients, e.clientId), e.island].filter(Boolean).join(' · ') }));
     const invoices = data.invoices.filter(i => outstanding(i) > 0 && i.due && i.due < today).map(i => ({ type: 'invoice', id: i.id, rank: i.due, title: i.title || 'Factura ' + i.number, detail: 'Factura vencida · ' + money(outstanding(i)) + ' pendiente' }));
-    const dueWorks = data.works.filter(w => !['Terminada', 'Cancelada'].includes(w.status) && w.end && w.end >= today && w.end <= dateKey(new Date(Date.now() + 7 * 86400000))).map(w => ({ type: 'work', id: w.id, rank: w.end, title: w.name, detail: 'Fecha de entrega · ' + dateFmt(w.end) }));
+    const dueWorks = data.works.filter(w => !['Terminada', 'Entregada', 'Cancelada'].includes(w.status) && w.end && w.end >= today && w.end <= dateKey(new Date(Date.now() + 7 * 86400000))).map(w => ({ type: 'work', id: w.id, rank: w.end, title: w.name, detail: 'Fecha de entrega · ' + dateFmt(w.end) }));
     const items = urgentIncidents.concat(tasks, leads, staleLeads, events, invoices, dueWorks).sort((a, b) => a.rank.localeCompare(b.rank)).slice(0, 6);
     const body = items.length ? '<div class="attention-list">' + items.map((x, i) => '<button class="attention-item" data-action="detail" data-type="' + esc(x.type) + '" data-id="' + esc(x.id) + '"><span class="attention-index">' + String(i + 1).padStart(2, '0') + '</span><span class="attention-copy"><strong>' + esc(x.title) + '</strong><small>' + esc(x.detail) + '</small></span><span class="attention-arrow">↗</span></button>').join('') + '</div>' : '<div class="attention-clear"><span class="attention-check">✓</span><div><strong>Todo al día</strong><p>No hay tareas vencidas, seguimientos atrasados ni entregas próximas.</p></div><button type="button" class="text-link" data-view="myday">Ver mi día →</button></div>';
     return card('Lo que pide atención hoy', body, items.length ? items.length + ' asuntos necesitan seguimiento' : 'Sin alertas pendientes', '<button class="text-link" data-view="myday">Abrir mi día →</button>');
@@ -1165,7 +1265,7 @@ notify pgrst, 'reload schema';`;
     works: { title: 'Obras', sub: 'Cada proyecto con su cliente, planificación, presupuesto y avance.', type: 'work', singular: 'obra', collection: 'works', filter: 'work', fields: ['status'] },
     tasks: { title: 'Tareas', sub: 'Responsables, prioridades y fechas límite en un solo sitio.', type: 'task', singular: 'tarea', collection: 'tasks', filter: 'task', fields: ['status', 'priority'] },
     quotes: { title: 'Presupuestos', sub: 'Prepara propuestas, controla su estado y conviértelas en facturas.', type: 'quote', singular: 'presupuesto', collection: 'quotes', filter: 'quote', fields: ['status'] },
-    documents: { title: 'Documentos', sub: 'Enlaces a planos, contratos, fotos y documentación relacionada con tus obras.', type: 'document', singular: 'documento', collection: 'documents' }
+    documents: { title: 'Documentos', sub: 'Adjunta facturas, fotos, planos, contratos y otros archivos a tus clientes y obras.', type: 'document', singular: 'documento', collection: 'documents' }
   };
   function islandOptions(selectedIsland) {
     return '<option value="all">Todas las islas</option>' + CANARY_ISLANDS.map(island => '<option value="' + esc(island) + '"' + (selectedIsland === island ? ' selected' : '') + '>' + esc(island) + '</option>').join('');
@@ -1229,7 +1329,7 @@ notify pgrst, 'reload schema';`;
       return '<div class="row-item"><button class="tiny-btn ' + (completed ? '' : 'danger') + '" data-action="toggle-task" data-id="' + esc(x.id) + '" aria-label="' + (completed ? 'Reabrir' : 'Marcar hecha') + '">' + (completed ? '✓' : '○') + '</button><div class="row-main" data-action="detail" data-type="task" data-id="' + esc(x.id) + '"><div class="row-title">' + esc(x.title) + badge(x.status) + badge(x.category || 'General') + badge(x.priority || 'Media') + '</div><div class="row-sub">' + esc(workName(x.workId) || selected(data.clients, x.clientId) || 'Sin proyecto') + (x.owner ? ' · ' + teamName(x.owner) : '') + '</div></div><div class="row-end"><span class="row-date">' + esc(x.due ? 'Vence ' + dateFmt(x.due) : 'Sin fecha') + '</span></div></div>';
     }
     if (key === 'quotes') return row(x.title || ('Presupuesto ' + x.number), selected(data.clients, x.clientId) + (x.workId ? ' · ' + workName(x.workId) : '') + (x.validUntil ? ' · válido hasta ' + dateFmt(x.validUntil) : ''), x.status, amountEnd(total(x), dateFmt(x.date)), '', x.id, 'quote');
-    return '<div class="row-item" data-action="detail" data-type="document" data-id="' + esc(x.id) + '"><div class="row-main"><div class="row-title">' + esc(x.title) + badge(x.kind || 'Documento') + '</div><div class="row-sub">' + esc(workName(x.workId) || selected(data.clients, x.clientId) || 'Sin asociar') + (x.notes ? ' · ' + esc(x.notes) : '') + '</div></div><div class="row-end"><a class="document-link btn btn-sm" href="' + esc(safeHref(x.url)) + '" target="_blank" rel="noopener">Abrir ↗</a><div class="row-actions"><button class="tiny-btn" data-action="edit" data-type="document" data-id="' + esc(x.id) + '">Editar</button><button class="tiny-btn danger" data-action="delete" data-type="document" data-id="' + esc(x.id) + '">Eliminar</button></div></div></div>';
+    return '<div class="row-item" data-action="detail" data-type="document" data-id="' + esc(x.id) + '"><div class="row-main"><div class="row-title">' + esc(x.title) + badge(x.kind || 'Documento') + '</div><div class="row-sub">' + esc(workName(x.workId) || selected(data.clients, x.clientId) || 'Sin asociar') + (x.notes ? ' · ' + esc(x.notes) : '') + '</div></div><div class="row-end">' + documentAction(x) + '<div class="row-actions"><button class="tiny-btn" data-action="edit" data-type="document" data-id="' + esc(x.id) + '">Editar</button><button class="tiny-btn danger" data-action="delete" data-type="document" data-id="' + esc(x.id) + '">Eliminar</button></div></div></div>';
   }
 
   function renderFinance() {
@@ -1726,8 +1826,8 @@ notify pgrst, 'reload schema';`;
     const relatedWork = isWork ? item : (isClient || isLead) ? null : data.works.find(work => work.id === item.workId);
     const clientId = isClient ? item.id : item.clientId || (relatedWork && relatedWork.clientId) || '';
     const client = isLead ? item : data.clients.find(record => record.id === clientId);
-    if (isClient && !siteAddress(item, null, item) && !siteCoordinates(item) && !item.island) return '';
-    if (isLead && !item.address && !siteCoordinates(item) && !item.island) return '';
+    if (isClient && !siteAddress(item, null, item) && !siteCoordinates(item) && !item.island && !whatsappUrl(item.phone, '')) return '';
+    if (isLead && !item.address && !siteCoordinates(item) && !item.island && !whatsappUrl(item.phone, '')) return '';
     const address = siteAddress(item, relatedWork, client);
     const island = siteIsland(item, relatedWork, client);
     const coords = siteCoordinates(item) || siteCoordinates(relatedWork) || siteCoordinates(client);
@@ -1738,7 +1838,12 @@ notify pgrst, 'reload schema';`;
       : isLead ? 'Hola ' + (item.name || item.company || 'buenos días') + ', te escribo de ' + (data.company.name || 'nuestra empresa') + ' para coordinar una visita' + (address ? ' en ' + address : '') + '. ¿Qué día te viene bien?' : clientArrivalMessage(client, relatedWork || (isWork ? item : null), address);
     const directionsLabel = isClient ? 'Ir a la dirección' : '↗ Cómo llegar';
     const notifyLabel = isVisit ? 'Confirmar visita' : isClient ? 'Avisar al cliente' : isLead ? 'Contactar por WhatsApp' : 'Avisar que voy';
-    const mapActions = '<div class="location-actions">' + (address || coords ? '<a class="btn btn-primary btn-sm" href="' + esc(directionsUrl(mapRecord, address, island)) + '" target="_blank" rel="noopener">' + directionsLabel + '</a>' : '<span class="muted small">Añade la dirección o las coordenadas para abrir una ruta.</span>') + '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(mapRecord, island)) + '" target="_blank" rel="noopener">Abrir GRAFCAN ↗</a>' + (client && client.phone ? '<a class="btn btn-sm" href="tel:' + esc(client.phone.replace(/[^\d+]/g, '')) + '">Llamar</a>' : '') + (client && client.phone && whatsappUrl(client.phone, message) ? '<a class="btn btn-sm" href="' + esc(whatsappUrl(client.phone, message)) + '" target="_blank" rel="noopener">' + notifyLabel + ' por WhatsApp</a>' : '') + (client && client.email ? '<a class="btn btn-sm" href="mailto:' + esc(client.email) + '?subject=' + encodeURIComponent(isVisit ? 'Visita · ' + (item.title || destination) : isLead ? 'Coordinar visita · ' + (item.company || item.name || destination) : 'Llegada · ' + (item.name || destination)) + '&body=' + encodeURIComponent(message) + '">Correo</a>' : '') + '</div>';
+    const whatsappLink = client && whatsappUrl(client.phone, message);
+    const activityType = isVisit ? (relatedWork ? 'work' : 'client') : type;
+    const activityId = isVisit ? (relatedWork ? relatedWork.id : clientId) : item.id;
+    const logNotice = whatsappLink && activityId
+      ? '<button type="button" class="btn btn-sm" data-action="log-whatsapp-notice" data-type="' + esc(activityType) + '" data-id="' + esc(activityId) + '" data-message="' + esc(message) + '">Marcar WhatsApp como enviado</button>' : '';
+    const mapActions = '<div class="location-actions">' + (address || coords ? '<a class="btn btn-primary btn-sm" href="' + esc(directionsUrl(mapRecord, address, island)) + '" target="_blank" rel="noopener">' + directionsLabel + '</a>' : '<span class="muted small">Añade la dirección o las coordenadas para abrir una ruta.</span>') + '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(mapRecord, island)) + '" target="_blank" rel="noopener">Abrir GRAFCAN ↗</a>' + (client && client.phone ? '<a class="btn btn-sm" href="tel:' + esc(client.phone.replace(/[^\d+]/g, '')) + '">Llamar</a>' : '') + (whatsappLink ? '<a class="btn btn-sm" href="' + esc(whatsappLink) + '" target="_blank" rel="noopener">' + esc(isLead ? notifyLabel : notifyLabel + ' por WhatsApp') + '</a>' : '') + logNotice + (client && client.email ? '<a class="btn btn-sm" href="mailto:' + esc(client.email) + '?subject=' + encodeURIComponent(isVisit ? 'Visita · ' + (item.title || destination) : isLead ? 'Coordinar visita · ' + (item.company || item.name || destination) : 'Llegada · ' + (item.name || destination)) + '&body=' + encodeURIComponent(message) + '">Correo</a>' : '') + '</div>';
     const locationText = [address, island, coords ? coords[0].toFixed(6) + ', ' + coords[1].toFixed(6) : ''].filter(Boolean).join(' · ');
     const note = coords ? 'Punto guardado en la ficha.' : island ? 'Mapa centrado en ' + island + '. Guarda las coordenadas para fijar el punto exacto.' : 'Completa la dirección o la isla para localizar el sitio.';
     const leadTargets = isLead ? leadLocationTargets(item) : null;
@@ -2212,15 +2317,15 @@ notify pgrst, 'reload schema';`;
     return '<section class="activity-panel"><div class="activity-panel-head"><div><p class="eyebrow">SEGUIMIENTO COMERCIAL</p><h3>Historial de contactos</h3><p>Un registro compartido de lo hablado y el siguiente paso.</p></div><button type="button" class="btn btn-primary btn-sm" data-action="new-activity" data-type="' + esc(context.type) + '" data-id="' + esc(context.id) + '">＋ Registrar contacto</button></div><div class="activity-list">' + rows + '</div></section>';
   }
 
-  function openActivityForm(type, contextId, activityId) {
+  function openActivityForm(type, contextId, activityId, whatsappMessage) {
     const found = activityId ? findActivity(activityId) : null;
     const existing = found && found.activity;
     const record = existing ? null : (type === 'lead' ? data.leads.find(row => row.id === contextId) : type === 'client' ? data.clients.find(row => row.id === contextId) : data.works.find(row => row.id === contextId));
     const context = existing ? { type: existing.contextType || type || 'lead', id: existing.contextId || contextId || '', leadId: existing.leadId || '', clientId: existing.clientId || '', workId: existing.workId || '', ownerType: found.ownerType, ownerId: found.ownerId } : record ? activityContext(type, record) : null;
     if (!context) return;
-    const item = existing || { kind: 'Llamada', date: today, time: '', summary: '', nextDate: '' };
+    const item = existing || { kind: whatsappMessage ? 'WhatsApp' : 'Llamada', date: today, time: '', summary: (whatsappMessage || '').slice(0, 1200), nextDate: '' };
     const select = ACTIVITY_TYPES.map(kind => '<option value="' + esc(kind) + '"' + (kind === item.kind ? ' selected' : '') + '>' + esc(kind) + '</option>').join('');
-    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal activity-modal" role="dialog" aria-modal="true" aria-labelledby="activity-title"><div class="modal-head"><h2 id="activity-title">' + (existing ? 'Editar contacto' : 'Registrar contacto') + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><form id="activity-form" data-id="' + esc(existing ? existing.id : '') + '" data-context-type="' + esc(context.type) + '" data-context-id="' + esc(context.id) + '" data-lead-id="' + esc(context.leadId) + '" data-client-id="' + esc(context.clientId) + '" data-work-id="' + esc(context.workId) + '" data-owner-type="' + esc(context.ownerType) + '" data-owner-id="' + esc(context.ownerId) + '"><div class="modal-body"><p class="modal-note">Este contacto quedará guardado en el historial de la ficha y sincronizado con tus dispositivos.</p><div class="fields"><div class="field"><label for="activity-kind">Tipo de contacto</label><select id="activity-kind" name="kind" required>' + select + '</select></div><div class="field"><label for="activity-date">Fecha</label><input id="activity-date" name="date" type="date" value="' + esc(item.date || today) + '" required></div><div class="field"><label for="activity-time">Hora (opcional)</label><input id="activity-time" name="time" type="time" value="' + esc(item.time || '') + '"></div><div class="field"><label for="activity-next-date">Próximo seguimiento</label><input id="activity-next-date" name="nextDate" type="date" value="' + esc(item.nextDate || '') + '"><span class="hint">La fecha queda visible en el historial y actualiza el seguimiento del lead.</span></div><div class="field full"><label for="activity-summary">Resumen de la conversación</label><textarea id="activity-summary" name="summary" rows="4" maxlength="1200" required placeholder="Qué se habló, qué pidió el cliente y qué acordaron…">' + esc(item.summary || '') + '</textarea></div></div></div><div class="modal-foot"><span></span><div><button type="button" class="btn" data-action="close-modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar contacto</button></div></div></form></section></div>';
+    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal activity-modal" role="dialog" aria-modal="true" aria-labelledby="activity-title"><div class="modal-head"><h2 id="activity-title">' + (existing ? 'Editar contacto' : 'Registrar contacto') + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><form id="activity-form" data-id="' + esc(existing ? existing.id : '') + '" data-context-type="' + esc(context.type) + '" data-context-id="' + esc(context.id) + '" data-lead-id="' + esc(context.leadId) + '" data-client-id="' + esc(context.clientId) + '" data-work-id="' + esc(context.workId) + '" data-owner-type="' + esc(context.ownerType) + '" data-owner-id="' + esc(context.ownerId) + '"><div class="modal-body"><p class="modal-note">' + (whatsappMessage ? 'Usa este registro después de pulsar Enviar en WhatsApp. Puedes ajustar el texto para que coincida con lo que enviaste.' : 'Este contacto quedará guardado en el historial de la ficha y sincronizado con tus dispositivos.') + '</p><div class="fields"><div class="field"><label for="activity-kind">Tipo de contacto</label><select id="activity-kind" name="kind" required>' + select + '</select></div><div class="field"><label for="activity-date">Fecha</label><input id="activity-date" name="date" type="date" value="' + esc(item.date || today) + '" required></div><div class="field"><label for="activity-time">Hora (opcional)</label><input id="activity-time" name="time" type="time" value="' + esc(item.time || '') + '"></div><div class="field"><label for="activity-next-date">Próximo seguimiento</label><input id="activity-next-date" name="nextDate" type="date" value="' + esc(item.nextDate || '') + '"><span class="hint">La fecha queda visible en el historial y actualiza el seguimiento del lead.</span></div><div class="field full"><label for="activity-summary">Resumen de la conversación</label><textarea id="activity-summary" name="summary" rows="4" maxlength="1200" required placeholder="Qué se habló, qué pidió el cliente y qué acordaron…">' + esc(item.summary || '') + '</textarea></div></div></div><div class="modal-foot"><span></span><div><button type="button" class="btn" data-action="close-modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar contacto</button></div></div></form></section></div>';
     $('#modal-root').innerHTML = modal;
     const summary = $('#activity-summary');
     if (!existing && summary) setTimeout(() => summary.focus(), 30);
@@ -2303,6 +2408,364 @@ notify pgrst, 'reload schema';`;
     $('#modal-root').innerHTML = modal;
   }
 
+  function deliveryPanel(type, record) {
+    if (type !== 'work' && type !== 'client') return '';
+    const works = type === 'work' ? [record] : data.works.filter(work => work.delivery?.act?.client.id === record.id);
+    if (!works.length) return '';
+    const buttons = works.map(work => {
+      const act = work.delivery?.act;
+      const label = act ? (type === 'work' ? 'Abrir acta firmada' : work.name + ' · ' + window.GestionDelivery.date(act.signedAt)) : work.delivery ? 'Continuar borrador' : 'Preparar entrega';
+      return '<button type="button" class="btn btn-sm" data-action="work-delivery" data-id="' + esc(work.id) + '">' + esc(label) + '</button>';
+    }).join('');
+    return '<section class="context-panel"><div class="context-panel-head"><div><h3>Entrega y conformidad</h3></div></div><div class="location-actions">' + buttons + '</div></section>';
+  }
+
+  function deliveryPreview(draft, signed) {
+    const delivery = window.GestionDelivery;
+    const details = delivery.details(draft).map(([label, value]) => '<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>').join('');
+    const gallery = draft.photos.map(photo => '<figure><img src="' + esc(delivery.imageUrl(photo.image, 'jpeg')) + '" alt="' + esc(delivery.photoLabel(photo.kind)) + '"><figcaption>' + esc(delivery.photoLabel(photo.kind)) + '</figcaption></figure>').join('');
+    const signatures = signed ? '<div class="delivery-signatures">' + [draft.customerSignature, draft.technicianSignature].map((signer, index) => '<figure><img src="' + esc(delivery.imageUrl(signer.image, 'png')) + '" alt="Firma de ' + esc(signer.name) + '"><figcaption>' + (index ? 'Técnico' : 'Cliente') + ' · ' + esc(signer.name) + '</figcaption></figure>').join('') + '</div>' : '';
+    return '<article class="delivery-act"><dl>' + details + '</dl><h3>Equipos instalados</h3><p>' + esc(draft.equipment) +
+      '</p><h3>Comprobaciones</h3><ul>' + delivery.checks.filter(([id]) => draft.checks[id]).map(([, label]) => '<li>' + esc(label) + '</li>').join('') +
+      '</ul><h3>Observaciones</h3><p>' + esc(draft.notes || 'Sin observaciones') + '</p><h3>Conformidad</h3><p>' + esc(draft.consent) +
+      '</p>' + signatures + '<h3>Fotografías</h3><div class="delivery-gallery">' + gallery + '</div></article>';
+  }
+
+  function openWorkDelivery(id) {
+    const work = data.works.find(record => record.id === id);
+    const client = work && data.clients.find(record => record.id === work.clientId);
+    if (!work) return;
+    const delivery = window.GestionDelivery;
+    const modalRoot = $('#modal-root');
+    const button = (action, label, primary = false) => '<button type="button" class="btn' + (primary ? ' btn-primary' : '') + '" data-delivery="' + action + '">' + label + '</button>';
+    const frame = (body, footer) => {
+      modalRoot.innerHTML = '<div class="modal-backdrop"><section class="modal delivery-modal" role="dialog" aria-modal="true" aria-labelledby="delivery-title"><div class="modal-head"><h2 id="delivery-title">Entrega y conformidad</h2><button type="button" class="close-btn" data-delivery="back" aria-label="Volver a la obra">×</button></div><div class="modal-body">' + body +
+        '</div><div class="modal-foot"><div>' + button('back', 'Volver a la obra') + '</div><div>' + footer + '</div></div></section></div>';
+      return $('.delivery-modal', modalRoot);
+    };
+    const savedAct = work.delivery?.act;
+    if (savedAct) {
+      const modal = frame(deliveryPreview(savedAct, true), button('print', 'Imprimir') + button('share', 'Compartir PDF') + button('pdf', 'Descargar PDF', true));
+      modal.onclick = async event => {
+        const target = event.target.closest('[data-delivery]');
+        if (!target || target.disabled) return;
+        const action = target.dataset.delivery;
+        if (action === 'back') { renderDetail('work', id); return; }
+        if (action === 'print') { printPage(); return; }
+        const name = 'acta-entrega-' + String(savedAct.work.name || 'obra').replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 70) + '.pdf';
+        target.disabled = true;
+        try {
+          const bytes = await delivery.generatePdf(savedAct);
+          if (action === 'share') {
+            if (window.AndroidBridge?.sharePdf?.(toBase64Utf8(bytes), name)) return;
+            const file = new File([bytes], name, { type: 'application/pdf' });
+            if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+          }
+          const saved = await download(name, bytes, 'application/pdf');
+          if (saved && action === 'share') toast('PDF guardado. Puedes adjuntarlo en WhatsApp o en tu correo.', 'good');
+          else if (!saved) toast('El PDF no se guardó.', 'bad');
+        } catch (error) {
+          if (error.name !== 'AbortError') toast('No se pudo preparar el PDF.', 'bad');
+        } finally { target.disabled = false; }
+      };
+      return;
+    }
+    if (!client) { toast('Vincula un cliente a la obra antes de preparar la entrega.', 'bad'); return; }
+    const previous = work.delivery;
+    const draft = clone(previous?.draft || { photos: [], checks: {}, equipment: '', notes: '' });
+    function editor() {
+      const photoRows = delivery.photos.map(([key, label]) => '<section class="delivery-photo-row"><div><strong>' + esc(label) + '</strong> <small>' + (key === 'extra' ? 'Opcional' : 'Obligatoria') +
+        '</small></div><div class="location-actions"><label class="btn btn-sm">Subir fotos<input type="file" accept="image/*" multiple data-photo-kind="' + key +
+        '"></label><label class="btn btn-sm">Hacer foto<input type="file" accept="image/*" capture="environment" data-photo-kind="' + key +
+        '"></label></div><div class="delivery-thumbnails">' + draft.photos.map((photo, index) => photo.kind === key ? '<figure><img alt="' + esc(label) +
+        '" src="' + esc(delivery.imageUrl(photo.image, 'jpeg')) + '"><button type="button" class="tiny-btn" data-delivery="remove" data-index="' + index + '">Quitar</button></figure>' : '').join('') + '</div></section>').join('');
+      const checkboxes = delivery.checks.map(([key, label]) => '<label><input type="checkbox" data-check="' + key + '"' + (draft.checks[key] ? ' checked' : '') + '> ' + esc(label) + '</label>').join('');
+      const modal = frame('<p>Adjunta fotos nítidas de la instalación y de las etiquetas con números de serie.</p>' + photoRows +
+        '<fieldset class="delivery-checks"><legend>Lista de comprobación</legend>' + checkboxes + '</fieldset><div class="fields"><label class="field full">Equipos instalados<textarea data-draft="equipment" rows="3" maxlength="2000" placeholder="Modelo, cantidad y números de serie">' + esc(draft.equipment) +
+        '</textarea></label><label class="field full">Observaciones<textarea data-draft="notes" rows="3" maxlength="2000">' + esc(draft.notes) +
+        '</textarea></label></div><div role="status" class="delivery-feedback"></div>', button('save', 'Guardar borrador') + button('review', 'Revisar y firmar', true));
+      const feedback = $('.delivery-feedback', modal);
+      let loading = false;
+      function read() {
+        draft.equipment = $('[data-draft="equipment"]', modal).value.trim();
+        draft.notes = $('[data-draft="notes"]', modal).value.trim();
+        $$('[data-check]', modal).forEach(input => { draft.checks[input.dataset.check] = input.checked; });
+      }
+      modal.onchange = async event => {
+        const input = event.target;
+        const kind = input.dataset.photoKind;
+        if (!kind || !input.files.length || loading) return;
+        read();
+        const files = [...input.files];
+        if (files.length + draft.photos.length > delivery.limit) {
+          feedback.textContent = 'Puedes guardar hasta ' + delivery.limit + ' fotos por acta.';
+          input.value = '';
+          return;
+        }
+        loading = true;
+        modal.setAttribute('aria-busy', 'true');
+        feedback.textContent = 'Preparando fotos…';
+        try {
+          const images = [];
+          for (const file of files) images.push({ kind, image: await delivery.compress(file) });
+          if (!modal.isConnected) return;
+          read();
+          draft.photos.push(...images);
+          editor();
+        } catch (error) {
+          feedback.textContent = error.message || 'No se pudo abrir la foto. Prueba con un archivo JPG o PNG.';
+          input.value = '';
+        } finally {
+          loading = false;
+          modal.removeAttribute('aria-busy');
+        }
+      };
+      modal.onclick = event => {
+        const target = event.target.closest('[data-delivery]');
+        if (!target || loading) return;
+        read();
+        if (target.dataset.delivery === 'back') { renderDetail('work', id); return; }
+        if (target.dataset.delivery === 'remove') { draft.photos.splice(Number(target.dataset.index), 1); editor(); return; }
+        if (target.dataset.delivery === 'save') {
+          if (saveDelivery({ draft: clone(draft) })) { renderDetail('work', id); toast('Borrador de entrega guardado.', 'good'); }
+          return;
+        }
+        const missing = delivery.missing(draft);
+        if (missing.length) { feedback.textContent = 'Completa lo que falta: ' + missing.join(' · '); return; }
+        review();
+      };
+    }
+
+    function saveDelivery(value) {
+      const current = data.works.find(record => record.id === id);
+      if (!current || current.delivery?.act || current.clientId !== client.id || JSON.stringify(current.delivery || null) !== JSON.stringify(previous || null)) {
+        toast('La obra o el borrador ha cambiado. Abre de nuevo la ficha antes de continuar.', 'bad');
+        return false;
+      }
+      return commitChange(() => {
+        current.delivery = value;
+        current.updatedAt = nowIso();
+        if (value.act) { current.status = 'Entregada'; current.progress = 100; }
+      });
+    }
+
+    function review() {
+      const act = {
+        ...clone(draft),
+        company: data.company.name || 'Empresa instaladora',
+        client: { id: client.id, name: [client.name, client.company].filter(Boolean).join(' · '), taxId: client.taxId, phone: client.phone, email: client.email, address: client.address },
+        work: { id, name: work.name, address: [work.address || client.address, work.island || client.island].filter(Boolean).join(' · ') },
+        consent: delivery.consent,
+        signedAt: nowIso()
+      };
+      const signers = [['client', 'Cliente', client.name || client.company], ['tech', 'Técnico', work.owner ? teamName(work.owner) : '']];
+      const fields = signers.map(([key, label, name]) => '<fieldset><legend>Firma del ' + label.toLowerCase() + '</legend><label class="field">Nombre<input id="delivery-' + key + '-name" maxlength="140" value="' + esc(name || '') +
+        '"></label><canvas width="620" height="210" id="delivery-' + key + '-signature" aria-label="Área de firma: ' + label + '"></canvas>' + button('clear-' + key, 'Limpiar firma') + '</fieldset>').join('');
+      const modal = frame(deliveryPreview(act, false) + '<div class="delivery-signatures">' + fields +
+        '</div><label class="delivery-consent"><input type="checkbox" id="delivery-consent"> El cliente ha leído y acepta el texto de conformidad.</label><div class="delivery-feedback" role="status"></div>',
+        button('edit', 'Editar entrega') + button('finish', 'Firmar y cerrar entrega', true));
+      const pads = Object.fromEntries(signers.map(([key]) => [key, delivery.signature($('#delivery-' + key + '-signature', modal))]));
+      let finishing = false;
+      modal.onclick = async event => {
+        const target = event.target.closest('[data-delivery]');
+        if (!target || finishing) return;
+        const action = target.dataset.delivery;
+        if (action === 'back' || action === 'edit') { editor(); return; }
+        if (action.startsWith('clear-')) { pads[action.slice(6)].clear(); return; }
+        const signatures = signers.map(([key]) => ({ name: $('#delivery-' + key + '-name', modal).value.trim(), image: pads[key].get() }));
+        const feedback = $('.delivery-feedback', modal);
+        if (!$('#delivery-consent', modal).checked || signatures.some(signature => !signature.name || !signature.image)) {
+          feedback.textContent = 'Hace falta la conformidad y el nombre y la firma de las dos personas.';
+          return;
+        }
+        finishing = true;
+        target.disabled = true;
+        feedback.textContent = 'Generando acta PDF…';
+        try {
+          const signedAt = nowIso();
+          const signed = { ...act, signedAt, customerSignature: { ...signatures[0], signedAt }, technicianSignature: { ...signatures[1], signedAt } };
+          await delivery.generatePdf(signed);
+          if (!modal.isConnected) return;
+          if (saveDelivery({ act: signed })) {
+            render();
+            openWorkDelivery(id);
+            toast('Obra entregada. Acta firmada disponible.', 'good');
+          } else feedback.textContent = 'No se cerró la entrega. Revisa el aviso antes de volver a intentarlo.';
+        } catch (_) { feedback.textContent = 'No se pudo generar el acta. Las firmas siguen en pantalla para volver a intentarlo.'; }
+        finally { finishing = false; target.disabled = false; }
+      };
+    }
+    editor();
+  }
+
+
+  const ASSISTANT_TASKS = {
+    quote: 'Revisa las partidas y el margen proporcionado. Señala costes pendientes y posibles duplicados. Sugiere mejoras sin inventar precios.',
+    document: 'Resume el archivo. Si adjunto una imagen de factura, extrae proveedor, fecha, número, base, IGIC y total. Marca lo que no se lea con claridad.',
+    invoice: 'Revisa la factura, importes e IGIC registrados. Propón un aviso de cobro si corresponde.',
+    work: 'Prepara una lista de materiales por revisar, próximos pasos y un borrador breve de entrega según los datos disponibles.',
+    inbox: 'Redacta un borrador profesional de WhatsApp. Entrega el borrador ahora usando los datos proporcionados y marcadores como [nombre] para lo que falte.',
+    lead: 'Resume la oportunidad y propone siguientes pasos y un borrador para pedir los datos que falten.',
+    client: 'Resume la ficha y propone los siguientes pasos.',
+    task: 'Ordena esta tarea en pasos prácticos e identifica lo que falta por confirmar.'
+  };
+
+  const assistantPending = new Map();
+  let assistantRequestId = 0;
+  window.__gcAssistantResult = (id, raw) => {
+    const complete = assistantPending.get(id);
+    if (!complete) return;
+    try { complete(JSON.parse(raw)); } catch (_) { complete({ error: 'Respuesta del PC no válida.' }); }
+  };
+
+  function askAssistantPc(body) {
+    return new Promise(resolve => {
+      const id = String(++assistantRequestId);
+      const done = value => { clearTimeout(timer); assistantPending.delete(id); resolve(value); };
+      const timer = setTimeout(() => done({ error: 'El PC tardó demasiado en responder.' }), body ? 190000 : 14000);
+      assistantPending.set(id, done);
+      try { window.AndroidBridge.assistantRequest(id, body ? JSON.stringify(body) : null); }
+      catch (_) { done({ error: 'No se pudo conectar con el PC.' }); }
+    });
+  }
+
+  function assistantButton(type, id, label = 'Ayuda con esta ficha') {
+    if ((!window.GestionClientesDesktopBridge?.assistantAsk && !window.AndroidBridge?.assistantRequest) || !ASSISTANT_TASKS[type]) return '';
+    return '<button type="button" class="btn btn-sm" data-action="local-assistant" data-type="' + esc(type) + '" data-id="' + esc(id || '') + '">' + label + '</button>';
+  }
+
+  function assistantContext(type, item) {
+    if (!item) return {};
+    if (type === 'quote' || type === 'invoice') {
+      const items = Array.isArray(item.items) ? item.items : [];
+      const base = items.length ? quoteBase(items) : num(item.amount);
+      return { numero: item.number, estado: item.status, base, igicPorcentaje: item.taxRate, total: total(item),
+        margenCalculado: type === 'quote' ? quoteProfitStats(items, base) : undefined,
+        partidas: items.map(({ description, quantity, unit, unitPrice, unitCost }) => ({ description, quantity, unit, unitPrice, unitCost })) };
+    }
+    if (type === 'work') return {
+      obra: item.name, isla: item.island, estado: item.status, avance: item.progress, notas: item.notes,
+      tareas: data.tasks.filter(task => task.workId === item.id).map(({ title, status, due }) => ({ title, status, due })),
+      entregada: Boolean(item.delivery?.act),
+      equiposEntrega: item.delivery?.act?.equipment || item.delivery?.draft?.equipment
+    };
+    if (type === 'document') return { titulo: item.title, tipo: item.kind, notas: item.notes, archivo: item.attachment?.name };
+    return { asunto: item.title || item.name, estado: item.stage || item.status, notas: item.notes, descripcion: item.description };
+  }
+
+  async function openAssistant(type, id) {
+    const mobile = window.AndroidBridge?.assistantRequest ? window.AndroidBridge : null;
+    const bridge = mobile ? { assistantStatus: () => askAssistantPc(null), assistantAsk: askAssistantPc } : window.GestionClientesDesktopBridge;
+    const task = ASSISTANT_TASKS[type];
+    if (!bridge?.assistantAsk || !task) return;
+    const item = data[TYPE_COLLECTION[type]]?.find(record => record.id === id);
+    const attachment = type === 'document' && item?.attachment;
+    const image = /^image\/(jpeg|png|webp)$/.test(attachment?.type) ? attachment.content : '';
+    const context = JSON.stringify(assistantContext(type, item));
+    const mount = $('#modal-root');
+    mount.innerHTML = '<div class="modal-backdrop"><section class="modal assistant-modal" role="dialog" aria-modal="true" aria-labelledby="assistant-title">' +
+      '<div class="modal-head"><h2 id="assistant-title">Asistente local</h2><button type="button" class="close-btn" data-assistant="back" aria-label="Cerrar">×</button></div>' +
+      '<div class="modal-body"><p class="modal-note" role="status" data-assistant-status>Comprobando Ollama…</p>' +
+      (mobile ? '<details data-assistant-pair><summary>Emparejar con el PC</summary><label class="field">Código del PC<input type="password" autocomplete="off" maxlength="160" data-assistant-code></label><button type="button" class="btn btn-sm" data-assistant="pair">Conectar</button> <button type="button" class="btn btn-sm" data-assistant="unpair">Desvincular</button></details>' : '<details><summary>Usar desde Android</summary><div data-assistant-lan></div></details>') +
+      '<label class="field">¿Qué quieres revisar?<textarea maxlength="4000" rows="4" data-assistant-prompt>' + esc(task) + '</textarea></label>' +
+      (item ? '<label class="assistant-check"><input type="checkbox" data-assistant-context checked> Usar datos de esta ficha</label>' : '') +
+      (image ? '<label class="assistant-check"><input type="checkbox" data-assistant-image checked> Leer la foto adjunta</label>' : '') +
+      (attachment?.type === 'application/pdf' ? '<p class="hint">Para leer el contenido, adjunta una foto de la factura. Este asistente no interpreta el PDF directamente.</p>' : '') +
+      '<label class="field" hidden data-assistant-result>Respuesta para revisar<textarea readonly rows="10" data-assistant-answer></textarea></label></div>' +
+      '<div class="modal-foot"><button type="button" class="btn" data-assistant="back">Volver</button><div>' +
+      '<button type="button" class="btn" data-assistant="copy" hidden>Copiar respuesta</button><button type="button" class="btn btn-primary" data-assistant="ask" disabled>Consultar</button></div></div></section></div>';
+    const modal = $('.assistant-modal', mount);
+    const status = $('[data-assistant-status]', modal);
+    const ask = $('[data-assistant="ask"]', modal);
+    const answer = $('[data-assistant-answer]', modal);
+    const copy = $('[data-assistant="copy"]', modal);
+    modal.onclick = async event => {
+      const button = event.target.closest('[data-assistant]');
+      if (!button || button.disabled) return;
+      if (button.dataset.assistant === 'back') {
+        if (item) renderDetail(type, id);
+        else { mount.innerHTML = ''; render(); }
+        return;
+      }
+      const action = button.dataset.assistant;
+      if (mobile && (action === 'pair' || action === 'unpair')) {
+        const input = $('[data-assistant-code]', modal);
+        if (action === 'pair' && !input.value.trim()) { status.textContent = 'Pega el código que muestra el PC.'; return; }
+        if (!mobile.assistantPair(action === 'unpair' ? '' : input.value)) { status.textContent = 'Ese código no es válido.'; return; }
+        input.value = '';
+        await checkAssistant();
+        return;
+      }
+      if (!mobile && action === 'lan-start') {
+        button.disabled = true;
+        const result = await bridge.assistantLanStart($('[data-assistant-address]', modal).value);
+        await renderAssistantLan(result.error);
+        return;
+      }
+      if (!mobile && action === 'lan-stop') { await bridge.assistantLanStop(); await renderAssistantLan(); return; }
+      if (!mobile && action === 'lan-copy') {
+        const field = $('[data-assistant-lan-code]', modal);
+        try { await navigator.clipboard.writeText(field.value); }
+        catch (_) { field.focus(); field.select(); }
+        return;
+      }
+      if (button === copy) {
+        try { await navigator.clipboard.writeText(answer.value); status.textContent = 'Respuesta copiada.'; }
+        catch (_) { answer.focus(); answer.select(); status.textContent = 'Respuesta seleccionada. Pulsa Ctrl+C para copiarla.'; }
+        return;
+      }
+      const prompt = $('[data-assistant-prompt]', modal).value.trim();
+      if (!prompt) { status.textContent = 'Escribe la consulta primero.'; return; }
+      const includeContext = $('[data-assistant-context]', modal)?.checked;
+      const includeImage = $('[data-assistant-image]', modal)?.checked;
+      ask.disabled = true;
+      copy.hidden = true;
+      $('[data-assistant-result]', modal).hidden = true;
+      status.textContent = mobile ? 'El PC está generando la respuesta…' : 'Generando respuesta en este ordenador…';
+      try {
+        const request = { prompt: prompt + (includeContext ? '\n\nDatos de la ficha (JSON):\n' + context.slice(0, 13000) : ''), image: includeImage ? image : '' };
+        const result = await bridge.assistantAsk(request);
+        if (!modal.isConnected) return;
+        if (!result.answer) throw new Error(result.error);
+        answer.value = result.answer;
+        $('[data-assistant-result]', modal).hidden = false;
+        copy.hidden = false;
+        status.textContent = 'Respuesta generada. Revísala antes de usarla.';
+      } catch (error) { status.textContent = error.message || 'No se pudo completar la consulta.'; }
+      finally { ask.disabled = false; }
+    };
+    async function renderAssistantLan(error) {
+      const container = $('[data-assistant-lan]', modal);
+      if (!container || !bridge.assistantLanStatus) return;
+      const config = await bridge.assistantLanStatus();
+      if (!modal.isConnected) return;
+      if (config.code) {
+        container.innerHTML = '<p class="hint">Copia este código y pégalo en el asistente de Android. Cambia al cerrar la app o detener el acceso.</p><label class="field">Código privado<input type="password" readonly data-assistant-lan-code value="' + esc(config.code) + '"></label><button type="button" class="btn btn-sm" data-assistant="lan-copy">Copiar código</button> <button type="button" class="btn btn-sm" data-assistant="lan-stop">Detener acceso</button>';
+      } else {
+        const options = (config.addresses || []).map(ip => '<option>' + esc(ip) + '</option>').join('');
+        container.innerHTML = (error ? '<p role="status">' + esc(error) + '</p>' : '') + (options
+          ? '<label class="field">Dirección del PC en tu Wi-Fi<select data-assistant-address>' + options + '</select></label><button type="button" class="btn btn-sm" data-assistant="lan-start">Activar emparejamiento</button>'
+          : '<p class="hint">Conecta el PC a una red local para emparejar un móvil.</p>');
+      }
+    }
+    async function checkAssistant() {
+      ask.disabled = true;
+      try {
+        const state = await bridge.assistantStatus();
+        if (!modal.isConnected) return;
+        if (state.ready) {
+          status.textContent = mobile ? 'Conectado a la IA de tu PC.' : 'Qwen3.5 4B disponible en este ordenador.';
+          ask.disabled = false;
+        } else if (mobile) {
+          status.textContent = state.error || (state.paired ? 'Abre Ollama en el PC y comprueba que el modelo está descargado.' : 'Empareja este móvil con Gestión Clientes en el PC.');
+          $('[data-assistant-pair]', modal).open = true;
+        } else status.textContent = state.running ? 'Falta descargar el modelo local Qwen3.5 4B en Ollama.' : 'Abre Ollama en este ordenador y vuelve a abrir el asistente.';
+      } catch (_) { status.textContent = 'No se pudo comprobar el motor local.'; }
+    }
+    void checkAssistant();
+    if (!mobile) void renderAssistantLan();
+  }
+
   function renderDetail(type, id) {
     const map = { lead: 'leads', client: 'clients', work: 'works', task: 'tasks', quote: 'quotes', invoice: 'invoices', expense: 'expenses', event: 'events', document: 'documents', team: 'team', payment: 'payments' };
     const collection = map[type];
@@ -2319,14 +2782,20 @@ notify pgrst, 'reload schema';`;
     if (type === 'invoice') { add('Cliente', selected(data.clients, item.clientId)); add('Obra', workName(item.workId)); add('Estado', item.status); add('Emisión', dateFmt(item.date)); add('Vencimiento', dateFmt(item.due)); if (!Array.isArray(item.items) || !item.items.length) { add('Base imponible', money(item.amount)); add(item.taxName || (num(item.taxRate) === 21 ? 'Impuesto anterior' : 'IGIC'), num(item.taxRate) + '%'); add('Total', money(total(item))); } add('Cobrado', money(paidFor(item))); add('Pendiente', money(outstanding(item))); add('Descripción', item.notes); }
     if (type === 'expense') { add('Categoría', item.category); add('Proveedor', item.vendor); add('Fecha', dateFmt(item.date)); add('Importe', money(item.amount)); add('Obra', workName(item.workId)); add('Notas', item.notes); }
     if (type === 'event') { add('Fecha', dateFmt(item.date)); add('Hora', item.time); add('Tipo', item.kind); add('Isla', item.island); add('Dirección', item.address); add('Coordenadas', siteCoordinates(item) ? siteCoordinates(item).join(', ') : ''); add('Responsable', teamName(item.owner)); add('Notas', item.notes); }
-    if (type === 'document') { add('Tipo', item.kind); add('Relacionado con', workName(item.workId) || selected(data.clients, item.clientId)); add('Enlace', item.url); add('Notas', item.notes); }
+    if (type === 'document') {
+      add('Tipo', item.kind);
+      add('Relacionado con', workName(item.workId) || selected(data.clients, item.clientId));
+      add('Factura', selected(data.invoices, item.invoiceId));
+      add('Archivo', item.attachment?.name);
+      add('Notas', item.notes);
+    }
     if (type === 'team') { add('Puesto', item.role); add('Correo', item.email); add('Teléfono', item.phone); add('Estado', item.active === false ? 'Inactivo' : 'Activo'); }
     if (type === 'payment') { add('Factura', selected(data.invoices, item.invoiceId)); add('Fecha', dateFmt(item.date)); add('Método', item.method); add('Importe', money(item.amount)); add('Notas', item.notes); }
     const linkedInvoice = type === 'quote' ? data.invoices.find(invoice => invoice.sourceQuoteId === item.id) : null;
     const quoteInvoiceAction = type !== 'quote' ? '' : linkedInvoice
       ? '<button type="button" class="btn btn-primary btn-sm" data-action="detail" data-type="invoice" data-id="' + esc(linkedInvoice.id) + '">Abrir factura</button>'
       : item.status !== 'Rechazada' ? '<button type="button" class="btn btn-primary btn-sm" data-action="quote-to-invoice" data-id="' + esc(id) + '">Crear factura</button>' : '';
-    const extraActions = type === 'lead' && !item.clientId && item.stage !== 'Perdido' ? '<button type="button" class="btn btn-primary btn-sm" data-action="convert-lead" data-id="' + esc(id) + '">Pasar a cliente</button>' : type === 'quote' ? '<button class="btn btn-sm" data-action="print">Imprimir / guardar PDF</button><button type="button" class="btn btn-sm" data-action="share-quote" data-id="' + esc(id) + '">Vista de cliente / compartir</button>' + quoteInvoiceAction : type === 'invoice' ? '<button class="btn btn-sm" data-action="print">Imprimir / guardar PDF</button>' + (outstanding(item) > 0 ? '<button class="btn btn-primary btn-sm" data-action="payment" data-id="' + esc(id) + '">Registrar cobro</button>' : '') : '';
+    const extraActions = type === 'lead' && !item.clientId && item.stage !== 'Perdido' ? '<button type="button" class="btn btn-primary btn-sm" data-action="convert-lead" data-id="' + esc(id) + '">Pasar a cliente</button>' : type === 'quote' ? '<button class="btn btn-sm" data-action="print">Imprimir / guardar PDF</button><button type="button" class="btn btn-sm" data-action="share-quote" data-id="' + esc(id) + '">Vista de cliente / compartir</button>' + quoteInvoiceAction : type === 'document' ? documentAction(item) : type === 'invoice' ? '<button type="button" class="btn btn-sm" data-action="invoice-attachment" data-id="' + esc(id) + '">Adjuntar justificante</button><button class="btn btn-sm" data-action="print">Imprimir / guardar PDF</button>' + (outstanding(item) > 0 ? '<button class="btn btn-primary btn-sm" data-action="payment" data-id="' + esc(id) + '">Registrar cobro</button>' : '') : '';
     const breakdown = type === 'quote' ? quoteBreakdown(item) : type === 'invoice' && Array.isArray(item.items) && item.items.length ? quoteBreakdown(item) : '';
     const materialsMarkup = type === 'quote' ? quoteMaterialsMarkup(item) : '';
     const internalProfit = ['quote', 'invoice'].includes(type) ? quoteProfitSummaryMarkup() : '';
@@ -2334,9 +2803,13 @@ notify pgrst, 'reload schema';`;
     const solarPanel = type === 'work' ? renderSolarStudyPanel(item, id) : '';
     const locationPanel = renderLocationPanel(type, item);
     const activityPanel = activityTimeline(type, item);
-    const relationships = renderRelationships(type, item, id);
+    const relationships = type === 'invoice'
+      ? relationshipGroup('Documentos adjuntos', 'document', data.documents.filter(document => document.invoiceId === id))
+      : renderRelationships(type, item, id);
+    const imagePreview = type === 'document' && /^image\/(jpeg|png|webp)$/.test(item.attachment?.type)
+      ? '<img class="document-preview" alt="' + esc(item.attachment.name) + '" src="' + esc(attachmentImageUrl(item.attachment)) + '">' : '';
     const documentHeader = ['quote', 'invoice'].includes(type) ? documentBrandMarkup(type, item) : '';
-    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + processPanel + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + relationships + '</div><div class="modal-foot"><div>' + extraActions + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
+    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + imagePreview + relationships + '</div><div class="modal-foot"><div>' + extraActions + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
     $('#modal-root').innerHTML = modal;
     if (internalProfit) updateQuoteProfitSummary($('.quote-profit-summary', $('#modal-root')), quoteProfitStats(item.items, item.amount));
   }
@@ -2367,7 +2840,7 @@ notify pgrst, 'reload schema';`;
       ['title', 'Título', 'text', true], ['date', 'Fecha', 'date', true], ['time', 'Hora', 'time'], ['kind', 'Tipo', 'select', false, ['Reunión', 'Llamada', 'Visita de obra', 'Entrega', 'Otro']], ['owner', 'Responsable', 'team'], ['clientId', 'Cliente', 'client'], ['workId', 'Obra', 'work'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['notes', 'Notas', 'textarea', false, null, 'full']
     ],
     document: [
-      ['title', 'Nombre del documento', 'text', true], ['kind', 'Tipo', 'select', false, ['Contrato', 'Plano', 'Foto', 'Permiso', 'Acta', 'Factura', 'Otro']], ['url', 'Enlace al archivo', 'url', true, null, 'full'], ['clientId', 'Cliente', 'client'], ['workId', 'Obra relacionada', 'work'], ['notes', 'Notas', 'textarea', false, null, 'full']
+      ['title', 'Nombre del documento', 'text', true], ['kind', 'Tipo', 'select', false, ['Contrato', 'Plano', 'Foto', 'Permiso', 'Acta', 'Factura', 'Otro']], ['clientId', 'Cliente', 'client'], ['workId', 'Obra relacionada', 'work'], ['notes', 'Notas', 'textarea', false, null, 'full']
     ],
     team: [
       ['name', 'Nombre', 'text', true], ['role', 'Puesto / función', 'text'], ['phone', 'Teléfono', 'tel'], ['email', 'Correo', 'email'], ['active', 'Estado', 'select', false, ['Activo', 'Inactivo']]
@@ -2463,7 +2936,7 @@ notify pgrst, 'reload schema';`;
     const allCount = SOLAR_QUOTE_CATALOG.length + personalCount + coelcaCount;
     return '<section class="quote-catalog" aria-label="Catálogo fotovoltaico de partidas"><div class="quote-catalog-head"><div><p class="eyebrow">CATÁLOGO FOTOVOLTAICO</p><strong>Partidas preparadas para tus presupuestos</strong><p>Selecciona productos sueltos o genera un desglose inicial desde los kWp de PVGIS. Los artículos importados de Coelca ya incluyen tu coste de compra.</p></div><span class="quote-catalog-count">' + allCount + ' partidas</span></div>' +
       '<div class="solar-bundle-tools"><div><p class="eyebrow">GENERADOR DE DESGLOSE</p><strong>Prepara un presupuesto solar en un clic</strong><p>Usa la potencia del estudio PVGIS asociado a la obra. Si no hay estudio, parte de 5 kWp. Las cantidades se pueden cambiar.</p></div><div class="solar-bundle-fields"><div class="field"><label>Potencia FV (kWp)</label><input type="number" min="1" max="20" step="0.1" value="' + esc(initialPower) + '" data-solar-bundle-power></div><div class="field"><label>Inversor</label><select data-solar-bundle-inverter><option value="hybrid" selected>Híbrido (preparado para batería)</option><option value="string">String (sin batería)</option></select></div><div class="field"><label>Cubierta</label><select data-solar-bundle-roof><option value="tile" selected>Teja</option><option value="flat">Plana lastrada</option><option value="sheet">Chapa / sándwich</option><option value="slate">Pizarra / teja especial</option><option value="carport">Pérgola / marquesina</option></select></div><div class="field"><label>Batería</label><select data-solar-bundle-battery><option value="0" selected>Sin batería</option><option value="5">5 kWh</option><option value="10">10 kWh</option><option value="15">15 kWh</option></select></div></div><button type="button" class="btn btn-primary btn-sm" data-action="add-solar-quote-bundle">＋ Añadir desglose FV sugerido</button></div>' +
-      '<div class="quote-catalog-tools"><div class="field"><label for="quote-catalog-search">Buscar partidas</label><input id="quote-catalog-search" type="search" data-catalog-search placeholder="Panel, inversor, batería, cable, hora, IGIC…" autocomplete="off"></div><div class="field"><label for="quote-catalog-group">Ver por grupo</label><select id="quote-catalog-group" data-catalog-group><option value="todas" selected>Todo el catálogo (' + allCount + ')</option><option value="frecuentes">Más utilizadas</option><option value="kits">Kits llave en mano</option><option value="modulos">Paneles</option><option value="inversores">Inversores y optimizadores</option><option value="baterias">Baterías y almacenamiento</option><option value="estructuras">Estructuras y cubiertas</option><option value="electricos">Cableado, cuadros y protecciones</option><option value="equipos">Cargadores y gestión energética</option><option value="montaje">Mano de obra y medios auxiliares</option><option value="gestion">Desplazamientos y trámites</option><option value="mantenimiento">Mantenimiento y postventa</option><option value="coelca">Costes importados de Coelca (' + coelcaCount + ')</option><option value="personal">Mis partidas guardadas (' + personalCount + ')</option></select></div></div><div class="quote-catalog-status"><strong data-catalog-result-count role="status" aria-live="polite"></strong><button type="button" class="btn btn-sm btn-primary" data-action="show-all-quote-catalog">Mostrar todas (' + allCount + ')</button></div><p class="quote-catalog-warning" data-catalog-warning hidden>Este pack llave en mano incluye el suministro y los trabajos habituales. No lo combines con esas mismas partidas desglosadas.</p><div class="quote-catalog-results" data-catalog-results></div><div class="quote-catalog-footer">Los costes de compra Coelca se importan desde tu tarifa o factura, se guardan aparte del precio de venta y se reutilizan aquí. Referencias de venta: <a href="' + esc(SOLAR_PRICE_SOURCES.canary.url) + '" target="_blank" rel="noopener">precios publicados en Canarias</a>, <a href="' + esc(SOLAR_PRICE_SOURCES.market.url) + '" target="_blank" rel="noopener">desglose FV</a>, <a href="' + esc(SOLAR_PRICE_SOURCES.preoc.url) + '" target="_blank" rel="noopener">PREOC</a> y <a href="' + esc(SOLAR_PRICE_SOURCES.cype.url) + '" target="_blank" rel="noopener">CYPE</a>. Revisa stock, transporte, IGIC y alcance antes de enviar.</div></section>';
+      '<div class="quote-catalog-tools"><div class="field"><label for="quote-catalog-search">Buscar partidas</label><input id="quote-catalog-search" type="search" data-catalog-search placeholder="Panel, inversor, batería, cable, hora, IGIC…" autocomplete="off"></div><div class="field"><label for="quote-catalog-group">Ver por grupo</label><select id="quote-catalog-group" data-catalog-group><option value="todas" selected>Todo el catálogo (' + allCount + ')</option><option value="frecuentes">Más utilizadas</option><option value="kits">Kits llave en mano</option><option value="modulos">Paneles</option><option value="inversores">Inversores y optimizadores</option><option value="baterias">Baterías y almacenamiento</option><option value="estructuras">Estructuras y cubiertas</option><option value="electricos">Cableado, cuadros y protecciones</option><option value="equipos">Cargadores y gestión energética</option><option value="montaje">Mano de obra y medios auxiliares</option><option value="gestion">Desplazamientos y trámites</option><option value="mantenimiento">Mantenimiento y postventa</option><option value="obramat">OBRAMAT · Canarias (IGIC)</option><option value="coelca">Costes importados de Coelca (' + coelcaCount + ')</option><option value="personal">Mis partidas guardadas (' + personalCount + ')</option></select></div></div><div class="quote-catalog-status"><strong data-catalog-result-count role="status" aria-live="polite"></strong><button type="button" class="btn btn-sm btn-primary" data-action="show-all-quote-catalog">Mostrar todas (' + allCount + ')</button></div><p class="quote-catalog-warning" data-catalog-warning hidden>Este pack llave en mano incluye el suministro y los trabajos habituales. No lo combines con esas mismas partidas desglosadas.</p><div class="quote-catalog-results" data-catalog-results></div><div class="quote-catalog-footer">Los costes de compra Coelca se importan desde tu tarifa o factura, se guardan aparte del precio de venta y se reutilizan aquí. Referencias de venta: <a href="' + esc(SOLAR_PRICE_SOURCES.canary.url) + '" target="_blank" rel="noopener">precios publicados en Canarias</a>, <a href="' + esc(SOLAR_PRICE_SOURCES.market.url) + '" target="_blank" rel="noopener">desglose FV</a>, <a href="' + esc(SOLAR_PRICE_SOURCES.preoc.url) + '" target="_blank" rel="noopener">PREOC</a>, <a href="' + esc(SOLAR_PRICE_SOURCES.cype.url) + '" target="_blank" rel="noopener">CYPE</a> y <a href="' + esc(SOLAR_PRICE_SOURCES.ciec.url) + '" target="_blank" rel="noopener">CIEC Canarias 2026</a>. Revisa stock, transporte, IGIC y alcance antes de enviar.</div></section>';
   }
   function quoteCatalogItems() {
     const personal = (data.company.quoteCatalog || []).map(item => Object.assign({}, item, { group: 'personal', personal: true, source: 'custom' }));
@@ -2480,11 +2953,11 @@ notify pgrst, 'reload schema';`;
     return saved ? num(saved.unitPrice) : num(item.unitPrice);
   }
   function quoteCatalogCardMarkup(item) {
-    const source = SOLAR_PRICE_SOURCES[item.source] || {};
+    const source = Object.assign({}, SOLAR_PRICE_SOURCES[item.source], item.sourceUrl ? { url: item.sourceUrl } : {});
     const savedPrice = customCatalogPriceFor(item);
     const costOnly = !!(item.costOnly && !savedPrice);
     const sourceLabel = savedPrice ? 'Tu tarifa guardada aplicada' : source.label || 'Precio de referencia';
-    return '<article class="quote-catalog-card"><div class="quote-catalog-card-copy"><span class="quote-catalog-type">' + esc(item.category) + '</span><strong>' + esc(item.description) + '</strong><small>' + esc(item.range || (item.reference ? 'Ref. Coelca ' + item.reference : '')) + '</small></div><div class="quote-catalog-card-bottom"><div><strong>' + esc(money(catalogEffectivePrice(item))) + '</strong><span>' + (costOnly ? (item.source === 'coelca' ? 'coste Coelca / ' : 'coste directo / ') + esc(item.unit) : 'por ' + esc(item.unit)) + '</span></div><button type="button" class="btn btn-sm btn-primary" data-action="add-catalog-quote-line" data-catalog-id="' + esc(item.id) + '">' + (costOnly ? 'Añadir coste' : 'Añadir') + '</button></div><small class="quote-catalog-source">' + (savedPrice ? esc(sourceLabel) + (source.url ? ' · referencia: <a href="' + esc(source.url) + '" target="_blank" rel="noopener">' + esc(source.label || 'precio de referencia') + ' ↗</a>' : '') : source.url ? '<a href="' + esc(source.url) + '" target="_blank" rel="noopener">' + esc(source.label) + ' ↗</a>' : esc(sourceLabel)) + (item.sourceNote ? ' · ' + esc(item.sourceNote) : '') + '</small>' + (item.personal ? '<button type="button" class="tiny-btn danger" data-action="remove-saved-quote-catalog-item" data-catalog-id="' + esc(item.id) + '">Quitar de mi catálogo</button>' : '') + '</article>';
+    return '<article class="quote-catalog-card"><div class="quote-catalog-card-copy"><span class="quote-catalog-type">' + esc(item.category) + '</span><strong>' + esc(item.description) + '</strong><small>' + esc(item.range || item.sourceCode || (item.reference ? 'Ref. Coelca ' + item.reference : '')) + '</small></div><div class="quote-catalog-card-bottom"><div><strong>' + esc(money(catalogEffectivePrice(item))) + '</strong><span>' + (costOnly ? (item.source === 'coelca' ? 'coste Coelca / ' : 'coste directo / ') + esc(item.unit) : 'por ' + esc(item.unit)) + '</span></div><button type="button" class="btn btn-sm btn-primary" data-action="add-catalog-quote-line" data-catalog-id="' + esc(item.id) + '">' + (costOnly ? 'Añadir coste' : 'Añadir') + '</button></div><small class="quote-catalog-source">' + (savedPrice ? esc(sourceLabel) + (source.url ? ' · referencia: <a href="' + esc(source.url) + '" target="_blank" rel="noopener">' + esc(source.label || 'precio de referencia') + ' ↗</a>' : '') : source.url ? '<a href="' + esc(source.url) + '" target="_blank" rel="noopener">' + esc(source.label) + ' ↗</a>' : esc(sourceLabel)) + (item.sourceNote ? ' · ' + esc(item.sourceNote) : '') + '</small>' + (item.personal ? '<button type="button" class="tiny-btn danger" data-action="remove-saved-quote-catalog-item" data-catalog-id="' + esc(item.id) + '">Quitar de mi catálogo</button>' : '') + '</article>';
   }
   function renderQuoteCatalog(form) {
     const results = $('[data-catalog-results]', form);
@@ -2494,8 +2967,8 @@ notify pgrst, 'reload schema';`;
     const allItems = quoteCatalogItems();
     const featuredIds = ['kit-3kwp', 'kit-5kwp', 'kit-5kwp-battery', 'panel-tier1', 'inverter-hybrid', 'battery-5kwh', 'structure-tile', 'protection-kit-1ph', 'cable-set-kwp', 'smart-meter', 'wiring-protection', 'mounting-labor', 'legalization', 'travel-visit'];
     const items = allItems.filter(item => {
-      const inGroup = group === 'todas' || item.group === group || (group === 'frecuentes' && (item.featured || featuredIds.includes(item.id))) || (group === 'personal' && item.personal);
-      const haystack = normalizeSearchText([item.description, item.category, item.unit, item.range, item.sourceNote, item.reference].join(' '));
+      const inGroup = group === 'todas' || item.group === group || (group === 'frecuentes' && (item.featured || featuredIds.includes(item.id))) || (group === 'personal' && item.personal) || (group === 'obramat' && item.source === 'obramat');
+      const haystack = normalizeSearchText([item.description, item.category, item.unit, item.range, item.sourceNote, item.source, item.sourceCode, item.reference].join(' '));
       return inGroup && (!search || haystack.includes(search));
     });
     results.innerHTML = items.length ? items.map(quoteCatalogCardMarkup).join('') : '<p class="quote-catalog-empty">No hay partidas en este grupo todavía. Añade una partida a mano y pulsa «Guardar en mi catálogo» para reutilizarla en próximos presupuestos.</p>';
@@ -2513,7 +2986,7 @@ notify pgrst, 'reload schema';`;
     return item.defaultQuantity || 1;
   }
   function catalogLineForItem(item, form, quantity) {
-    const source = SOLAR_PRICE_SOURCES[item.source] || {};
+    const source = Object.assign({}, SOLAR_PRICE_SOURCES[item.source], item.sourceUrl ? { url: item.sourceUrl } : {});
     const saved = customCatalogPriceFor(item);
     const costOnly = !!(item.costOnly && !saved);
     const currentSupplierCost = item.source === 'coelca' ? quoteUnitCost(item) : null;
@@ -2523,8 +2996,8 @@ notify pgrst, 'reload schema';`;
     const configuredLaborCost = laborCost !== '' && laborCost != null ? Math.max(0, num(laborCost)) : null;
     const suggestedQuantity = item.quantityRule ? suggestedCatalogQuantity(item, form) : saved && saved.defaultQuantity || item.defaultQuantity || 1;
     const unitCost = currentSupplierCost != null ? currentSupplierCost : saved && saved.unitCost != null ? saved.unitCost : configuredLaborCost != null ? configuredLaborCost : quoteUnitCost(item);
-    const unitCostSource = currentSupplierCost != null ? quoteUnitCostSource(item) : saved && saved.unitCostSource || (configuredLaborCost != null ? 'Coste horario real configurado por la empresa' : quoteUnitCostSource(item) || (costOnly ? 'Coelca · tarifa importada' : ''));
-    return { category: item.category || 'Otros', description: item.description, quantity: quantity == null ? suggestedQuantity : quantity, unit: item.unit || 'ud', unitPrice: costOnly ? '' : catalogEffectivePrice(item), unitCost, unitCostSource, coelcaReference: item.reference || '', priceReference: saved ? 'Mi tarifa guardada' : source.label || '', priceReferenceUrl: source.url || '', priceRange: saved ? '' : item.range || '', priceReferenceNote: costOnly ? 'Coste de compra Coelca importado. Indica el precio de venta que cobrarás al cliente.' : saved ? 'Se ha aplicado tu precio de venta guardado; el coste se conserva para calcular el margen.' : item.sourceNote || '' };
+    const unitCostSource = currentSupplierCost != null ? quoteUnitCostSource(item) : saved && saved.unitCostSource || (configuredLaborCost != null ? 'Coste horario real configurado por la empresa' : quoteUnitCostSource(item) || (costOnly ? source.label || 'Coste directo de referencia' : ''));
+    return { category: item.category || 'Otros', description: item.description, quantity: quantity == null ? suggestedQuantity : quantity, unit: item.unit || 'ud', unitPrice: costOnly ? '' : catalogEffectivePrice(item), unitCost, unitCostSource, coelcaReference: item.reference || '', priceReference: saved ? 'Mi tarifa guardada' : source.label || '', priceReferenceUrl: source.url || '', priceRange: saved ? '' : item.range || '', priceReferenceNote: costOnly ? (item.sourceNote || 'Coste directo de referencia.') + ' Indica el precio de venta que cobrarás al cliente.' : saved ? 'Se ha aplicado tu precio de venta guardado; el coste se conserva para calcular el margen.' : item.sourceNote || '' };
   }
   function addCatalogQuoteLine(form, catalogId) {
     if (!form) return;
@@ -2702,9 +3175,20 @@ notify pgrst, 'reload schema';`;
     const fieldContent = hasDetailedLines
       ? formFieldsMarkup(type, item, FIELDS[type].filter(s => !['amount', 'notes'].includes(s[0]))) + quoteEditorMarkup(item.items, type === 'quote', item.workId) + formFieldsMarkup(type, item, FIELDS[type].filter(s => s[0] === 'notes'))
       : formFieldsMarkup(type, item, FIELDS[type]);
+    const documentFields = type === 'document' ? attachmentForm(item) : '';
     const title = id ? 'Editar ' + TYPE_LABEL[type] : TYPE_TITLE[type];
-    const form = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="form-title"><div class="modal-head"><h2 id="form-title">' + esc(title) + '</h2><button class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><form id="entity-form" data-type="' + type + '" data-id="' + esc(id || '') + '"><div class="modal-body"><p class="modal-note">Los campos marcados son necesarios para guardar el registro.</p>' + fieldContent + '</div><div class="modal-foot"><div>' + (id ? '<button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button>' : '') + '</div><div><button type="button" class="btn" data-action="close-modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div></div></form></section></div>';
+    const form = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="form-title"><div class="modal-head"><h2 id="form-title">' + esc(title) + '</h2><button class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><form id="entity-form" data-type="' + type + '" data-id="' + esc(id || '') + '"><div class="modal-body"><p class="modal-note">Los campos marcados son necesarios para guardar el registro.</p>' + documentFields + fieldContent + '</div><div class="modal-foot"><div>' + (id ? '<button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button>' : '') + '</div><div><button type="button" class="btn" data-action="close-modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div></div></form></section></div>';
     $('#modal-root').innerHTML = form;
+    if (type === 'document') {
+      const inputs = [$('#document-file'), $('#document-camera')];
+      for (const input of inputs) input.addEventListener('change', () => {
+        const file = input.files[0];
+        if (!file) return;
+        inputs.find(other => other !== input).value = '';
+        const name = $('#entity-form [name="title"]');
+        if (!name.value.trim()) name.value = file.name.replace(/\.[^.]+$/, '');
+      });
+    }
     if (!old && preset) ['island', 'address', 'latitude', 'longitude', 'clientId'].forEach(name => {
       const input = $('[name="' + name + '"]', $('#entity-form'));
       if (input && preset[name] != null && preset[name] !== '') input.dataset.inherited = 'true';
@@ -3015,10 +3499,69 @@ notify pgrst, 'reload schema';`;
     }
     return changed;
   }
-  function saveEntity(form) {
+  function attachmentForm(item) {
+    return '<section class="document-upload"><label class="field" for="document-file">Archivo de la factura o documento</label>' +
+      '<input id="document-file" type="file" accept="image/*,application/pdf,.pdf"><label class="btn btn-sm document-camera">Hacer foto<input id="document-camera" type="file" accept="image/*" capture="environment"></label>' +
+      '<p class="hint">' + (item.attachment ? 'Archivo actual: ' + esc(item.attachment.name) + '. Adjunta otro para reemplazarlo.' : 'Elige una foto o un PDF. Tamaño máximo del PDF: 2 MB.') + '</p>' +
+      '<input type="hidden" name="invoiceId" value="' + esc(item.invoiceId || '') + '">' +
+      '<details' + (item.url ? ' open' : '') + '><summary>Usar un enlace (opcional)</summary><label class="field">Enlace <input type="url" name="url" value="' + esc(item.url || '') + '"></label></details></section>';
+  }
+
+  function documentLink(value) {
+    try { return ['http:', 'https:'].includes(new URL(value).protocol) ? new URL(value).href : ''; }
+    catch (_) { return ''; }
+  }
+
+  function documentAction(item) {
+    if (item.attachment) return '<button type="button" class="btn btn-sm" data-action="download-attachment" data-id="' + esc(item.id) + '">Descargar archivo</button>';
+    const link = documentLink(item.url);
+    return link ? '<a class="document-link btn btn-sm" href="' + esc(link) + '" target="_blank" rel="noopener">Abrir enlace ↗</a>' : '';
+  }
+
+  function attachmentImageUrl(attachment) {
+    return /^[a-zA-Z0-9+/]+={0,2}$/.test(attachment.content || '') ? 'data:' + attachment.type + ';base64,' + attachment.content : '';
+  }
+
+  async function downloadAttachment(attachment) {
+    try {
+      if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(attachment.type)) throw new Error('Formato no compatible');
+      const name = String(attachment.name).replace(/[\\/:*?"<>|\u0000-\u001F]/g, '_');
+      const bytes = Uint8Array.from(atob(attachment.content), char => char.charCodeAt(0));
+      if (!(await download(name, bytes, attachment.type))) toast('No se guardó el archivo.', 'bad');
+    } catch (_) { toast('No se pudo abrir el archivo adjunto.', 'bad'); }
+  }
+
+  async function saveDocumentForm(form) {
+    const submit = $('[type="submit"]', form);
+    if (submit.disabled) return;
+    const previous = data.documents.find(item => item.id === form.dataset.id);
+    const file = $('#document-camera', form).files[0] || $('#document-file', form).files[0];
+    const url = $('[name="url"]', form).value.trim();
+    let attachment = previous?.attachment;
+    submit.disabled = true;
+    try {
+      if (file) {
+        const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+        const pdf = String.fromCharCode(...header.slice(0, 5)) === '%PDF-';
+        if (pdf) {
+          if (file.size > 2 * 1024 * 1024) throw new Error('El PDF supera los 2 MB. Reduce el tamaño del archivo e inténtalo de nuevo.');
+          attachment = { type: 'application/pdf', name: file.name.replace(/(?:\.pdf)?$/i, '.pdf'), content: toBase64Utf8(new Uint8Array(await file.arrayBuffer())) };
+        } else {
+          const image = await window.GestionDelivery.compress(file, { maxDimension: 2000, maxLength: 700000 });
+          attachment = { type: 'image/jpeg', name: (file.name.replace(/\.[^.]+$/, '') || 'documento') + '.jpg', content: image.split(',')[1] };
+        }
+      }
+      if (!attachment && !documentLink(url)) throw new Error('Adjunta una fotografía o un PDF, o indica un enlace válido.');
+      if (form.isConnected) saveEntity(form, { attachment, url });
+    } catch (error) {
+      toast(error.message || 'No se pudo guardar el archivo adjunto.', 'bad');
+    } finally { submit.disabled = false; }
+  }
+
+  function saveEntity(form, documentValues) {
     const type = form.dataset.type;
     const collection = TYPE_COLLECTION[type];
-    const values = readForm(form);
+    const values = Object.assign(readForm(form), documentValues);
     if (!collection) return;
     if (type === 'payment') {
       const invoice = data.invoices.find(x => x.id === values.invoiceId);
@@ -3028,10 +3571,6 @@ notify pgrst, 'reload schema';`;
         toast('Indica un cobro mayor que cero y no superior al saldo pendiente.', 'bad');
         return;
       }
-    }
-    if (type === 'document' && safeHref(values.url) === '#') {
-      toast('Añade un enlace http o https válido para el documento.', 'bad');
-      return;
     }
     if (['quote', 'invoice'].includes(type) && $('[data-quote-line-list]', form)) {
       const detailed = quoteItemsFromForm(form);
@@ -3052,6 +3591,13 @@ notify pgrst, 'reload schema';`;
     const index = id ? data[collection].findIndex(x => x.id === id) : -1;
     if (id && index < 0) { toast('No se encontró el registro. Actualiza la lista e inténtalo de nuevo.', 'bad'); return; }
     const previousRecord = id ? clone(data[collection][index]) : null;
+    if (type === 'work') {
+      if (previousRecord?.delivery?.act) { values.status = 'Entregada'; values.progress = 100; }
+      else if (values.status === 'Entregada') {
+        toast('Abre Entrega y conformidad en la ficha de la obra para registrar la entrega.', 'bad');
+        return;
+      }
+    }
     if (previousRecord && ['lead', 'client', 'work', 'event'].includes(type)
       && (!sameLocationValue('address', previousRecord.address, values.address) || !sameLocationValue('island', previousRecord.island, values.island))) {
       ['latitude', 'longitude'].forEach(field => {
@@ -3140,6 +3686,10 @@ notify pgrst, 'reload schema';`;
     const record = type === 'lead' ? data.leads.find(item => item.id === id) : type === 'work' ? data.works.find(item => item.id === id) : type === 'task' ? data.tasks.find(item => item.id === id) : null;
     const allowed = STATUS[type];
     if (!record || !allowed || !allowed.includes(status)) return;
+    if (type === 'work' && (status === 'Entregada' || record.delivery?.act)) {
+      toast('El estado de entrega se gestiona desde Entrega y conformidad.', 'bad');
+      return;
+    }
     const field = type === 'lead' ? 'stage' : 'status';
     if (record[field] === status) return;
     if (commitChange(() => {
@@ -3506,7 +4056,7 @@ notify pgrst, 'reload schema';`;
   }
 
   function toBase64Utf8(content) {
-    const bytes = new TextEncoder().encode(String(content));
+    const bytes = content instanceof Uint8Array ? content : new TextEncoder().encode(String(content));
     let binary = '';
     for (let offset = 0; offset < bytes.length; offset += 0x8000) {
       binary += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 0x8000));
@@ -3593,6 +4143,7 @@ notify pgrst, 'reload schema';`;
       if (k === 'clientId') return csvEscape(selected(data.clients, x[k]));
       if (k === 'workId') return csvEscape(workName(x[k]));
       if (k === 'owner') return csvEscape(teamName(x[k]));
+      if (k === 'attachment') return csvEscape(x[k]?.name || '');
       if (k === 'activityLog') return csvEscape(JSON.stringify(x[k] || []));
       if (x[k] && typeof x[k] === 'object') return csvEscape(JSON.stringify(x[k]));
       return csvEscape(x[k]);
@@ -3679,6 +4230,18 @@ notify pgrst, 'reload schema';`;
     if (action === 'backdrop' && target === $('.modal-backdrop')) { $('#modal-root').innerHTML = ''; if (cloudRefreshPending) render(); return; }
     if (action === 'new') { openForm(target.dataset.type, null, { category: target.dataset.category, kind: target.dataset.kind }); return; }
     if (action === 'quick-new') { openQuickNew(target); return; }
+    if (action === 'local-assistant') { void openAssistant(target.dataset.type, target.dataset.id); return; }
+    if (action === 'download-attachment') {
+      const document = data.documents.find(item => item.id === target.dataset.id);
+      if (document?.attachment) downloadAttachment(document.attachment);
+      return;
+    }
+    if (action === 'invoice-attachment') {
+      const invoice = data.invoices.find(item => item.id === target.dataset.id);
+      if (invoice) openForm('document', null, { kind: 'Factura', title: invoice.number || '', invoiceId: invoice.id, clientId: invoice.clientId, workId: invoice.workId });
+      return;
+    }
+    if (action === 'work-delivery') { openWorkDelivery(target.dataset.id); return; }
     if (action === 'edit') { openForm(target.dataset.type, target.dataset.id); return; }
     if (action === 'delete') { removeEntity(target.dataset.type, target.dataset.id); return; }
     if (action === 'detail') { closeGlobalSearch(true); renderDetail(target.dataset.type, target.dataset.id); $('#sidebar').classList.remove('open'); return; }
@@ -3686,6 +4249,7 @@ notify pgrst, 'reload schema';`;
     if (action === 'convert-lead-finish') { convertLead(target.dataset.id, target.dataset.createWork === 'true'); return; }
     if (action === 'advance-lead') { advanceLead(target.dataset.id); return; }
     if (action === 'reopen-lead') { updateLeadStage(target.dataset.id, 'Nuevo'); return; }
+    if (action === 'log-whatsapp-notice') { openActivityForm(target.dataset.type, target.dataset.id, '', target.dataset.message); return; }
     if (action === 'new-activity') { openActivityForm(target.dataset.type, target.dataset.id); return; }
     if (action === 'edit-activity') { openActivityForm('', '', target.dataset.id); return; }
     if (action === 'delete-activity') { deleteActivity(target.dataset.id); return; }
@@ -3831,7 +4395,12 @@ notify pgrst, 'reload schema';`;
   document.addEventListener('pointerup', event => finishTouchDrag(event, true));
   document.addEventListener('pointercancel', event => finishTouchDrag(event, false));
   document.addEventListener('submit', (event) => {
-    if (event.target.id === 'entity-form') { event.preventDefault(); saveEntity(event.target); }
+    if (event.target.id === 'inbox-create' || event.target.matches('.inbox-message-form')) { event.preventDefault(); saveInboxForm(event.target); }
+    else if (event.target.id === 'entity-form') {
+      event.preventDefault();
+      if (event.target.dataset.type === 'document') saveDocumentForm(event.target);
+      else saveEntity(event.target);
+    }
     else if (event.target.id === 'activity-form') { event.preventDefault(); saveActivity(event.target); }
     else if (event.target.id === 'solar-config-form') { event.preventDefault(); saveSolarConfiguration(event.target).catch(error => toast(error && error.message || 'No se pudo guardar la configuración PVGIS.', 'bad')); }
     else if (event.target.id === 'branding-form') {
@@ -4024,5 +4593,6 @@ notify pgrst, 'reload schema';`;
   render();
   if (storageRecoveredFromBridge) setTimeout(() => toast('Se recuperaron los datos desde la copia segura de este dispositivo.', 'good'), 250);
   if (storageRecoveryRequired) setTimeout(() => toast('Los datos necesitan recuperación. Restaura una copia JSON válida antes de editar.', 'bad'), 250);
+  migrateInbox();
   initCloud();
 })();
