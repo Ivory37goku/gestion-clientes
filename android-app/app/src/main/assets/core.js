@@ -5,8 +5,25 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const COLLECTIONS = ['leads', 'clients', 'works', 'tasks', 'quotes', 'invoices', 'payments', 'expenses', 'events', 'documents', 'team'];
+  const COLLECTIONS = ['leads', 'clients', 'works', 'tasks', 'quotes', 'invoices', 'payments', 'expenses', 'events', 'documents', 'team', 'inbox'];
   const REQUIRED_BACKUP_COLLECTIONS = ['leads', 'clients', 'works', 'tasks', 'quotes', 'invoices'];
+
+  function migrateInboxEntries(threads) {
+    if (!Array.isArray(threads)) return [];
+    const entries = [];
+    for (const thread of threads) {
+      if (!thread || !thread.id || !['lead', 'client'].includes(thread.type) || !thread.contactId || !Array.isArray(thread.messages)) continue;
+      const createdAt = '2000-01-01T00:00:00.000Z';
+      const contact = { type: thread.type, contactId: thread.contactId };
+      entries.push({ ...contact, id: 'legacy-thread:' + thread.id, createdAt });
+      thread.messages.forEach((message, index) => {
+        if (!message || typeof message.text !== 'string' || !message.text.trim()) return;
+        entries.push({ ...contact, id: 'legacy-message:' + thread.id + ':' + index,
+          createdAt: new Date(Date.parse(createdAt) + index + 1).toISOString(), text: message.text, draft: Boolean(message.draft) });
+      });
+    }
+    return entries;
+  }
 
   function onboardingChecklist(company, leads, clients, works) {
     const companyName = company && typeof company.name === 'string' ? company.name.trim() : '';
@@ -161,5 +178,5 @@
     return { unitCost: Math.round((net + Number.EPSILON) * 100) / 100, taxRateApplied: includesTax ? taxRate : 0, includesTax };
   }
 
-  return { COLLECTIONS, onboardingChecklist, inspectBackup, monthEndKey, fingerprint, makeSyncSnapshot, findSyncConflicts, findUnbasedConflicts, financialMetrics, normalizeSupplierCost };
+  return { COLLECTIONS, migrateInboxEntries, onboardingChecklist, inspectBackup, monthEndKey, fingerprint, makeSyncSnapshot, findSyncConflicts, findUnbasedConflicts, financialMetrics, normalizeSupplierCost };
 });

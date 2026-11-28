@@ -66,12 +66,17 @@ La paleta, el icono y el logo están a mano en **Administración → Marca** (ta
 | Plataforma | Descarga o acceso |
 | --- | --- |
 | Web / PWA | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) |
-| Android | [Descargar APK Gestión Clientes 1.0.25](https://ivory37goku.github.io/gestion-clientes/downloads/gestion-clientes-1.0.25.apk) |
+| Android | [Descargar APK Gestión Clientes 1.0.34](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.34/gestion-clientes-1.0.34-android.apk) |
 | Windows | [Abrir las compilaciones de Windows](https://github.com/Ivory37goku/gestion-clientes/actions/workflows/windows.yml) |
 
 En Android, descarga el APK e instálalo desde el dispositivo. En Windows, descarga el instalador Setup desde el workflow. La PWA también se puede añadir a la pantalla de inicio desde el navegador.
 
 La app busca actualizaciones automáticamente y las aplica cuando no hay cambios pendientes en los formularios.
+
+### Novedades de la versión 1.0.34
+
+- Recupera la base 1.0.33 y permite compartir PDF desde Android.
+- El APK usa un certificado nuevo. Si no se instala sobre la versión anterior, exporta y verifica una copia antes de desinstalar.
 
 ### Novedades de la versión 1.0.25
 

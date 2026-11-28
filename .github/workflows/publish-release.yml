@@ -1,0 +1,79 @@
+name: Publicar instaladores finales
+
+on:
+  push:
+    tags: ['v1.0.34']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:win:setup
+      - name: Verificar instalación y arranque en Windows
+        shell: pwsh
+        run: |
+          $installer = @(Get-ChildItem desktop-dist -File -Filter "*.exe")
+          if ($installer.Count -ne 1) { throw "Se esperaba un instalador NSIS" }
+          $installPath = Join-Path $env:RUNNER_TEMP "ivory37-release"
+          $install = Start-Process -FilePath $installer[0].FullName -ArgumentList "/S /D=$installPath" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "El instalador devolvió $($install.ExitCode)" }
+          $appPath = Join-Path $installPath "Gestión Clientes.exe"
+          if (!(Test-Path $appPath -PathType Leaf)) { throw "No se encontró la app instalada" }
+          $app = Start-Process -FilePath $appPath -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(45)
+            do {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "La app se cerró antes de mostrar la ventana" }
+              if ($app.MainWindowTitle -like "*Gestión Clientes*") { break }
+            } while ((Get-Date) -lt $deadline)
+            if ($app.MainWindowTitle -notlike "*Gestión Clientes*") { throw "No se abrió la ventana" }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+          }
+          $uninstaller = @(Get-ChildItem $installPath -File -Filter "Uninstall*.exe")
+          if ($uninstaller.Count -ne 1) { throw "No se encontró el desinstalador" }
+          $uninstall = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList "/S" -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path $appPath)) { throw "No se completó la desinstalación" }
+          Copy-Item $installer[0].FullName "${{ runner.temp }}/gestion-clientes-1.0.34-windows.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: ${{ runner.temp }}/gestion-clientes-1.0.34-windows.exe
+          if-no-files-found: error
+
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release-assets
+      - name: Publicar EXE y APK
+        run: |
+          apk="downloads/gestion-clientes-1.0.34-android.apk"
+          exe="release-assets/gestion-clientes-1.0.34-windows.exe"
+          test -s "$apk" && test -s "$exe"
+          gh release create "$GITHUB_REF_NAME" "$exe" "$apk" --verify-tag --latest --title "Gestión Clientes 1.0.34" --notes-file - <<'NOTES'
+          Versión completa basada en 1.0.33. Incluye el instalador Windows verificado y el APK Android de producción.
+
+          El APK usa un certificado nuevo. Si Android rechaza instalarlo encima de tu copia anterior, exporta y comprueba tu copia de seguridad antes de desinstalar. Después, instala el APK y restaura los datos.
+          NOTES
