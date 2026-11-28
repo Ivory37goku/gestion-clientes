@@ -30,8 +30,7 @@ jobs:
         shell: bash
         run: |
           for run in "$WINDOWS_RUN" "$ANDROID_RUN"; do
-            gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg commit "$BUILD_COMMIT" \\
-              '.head_sha == $commit and .head_branch == "main" and .conclusion == "success"'
+            gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg commit "$BUILD_COMMIT" '.head_sha == $commit and .head_branch == "main" and .conclusion == "success"'
           done
           gh run download "$WINDOWS_RUN" --name 'gestion-clientes-windows' --dir windows
           gh run download "$ANDROID_RUN" --name 'gestion-clientes-android-apk' --dir android
@@ -45,8 +44,7 @@ jobs:
       - name: Publish GitHub Release
         shell: bash
         run: |
-          gh release create "v$VERSION" assets/* --target "$BUILD_COMMIT" \\
-            --title "Gestión Clientes $VERSION" --latest=true --notes-file - <<EOF
+          gh release create "v$VERSION" assets/* --target "$BUILD_COMMIT" --title "Gestión Clientes $VERSION" --latest=true --notes-file - <<EOF
           La instalación limpia, el arranque y la desinstalación de Windows se probaron en GitHub Actions. Compilación de la rama main 1.0.25, anterior a los instaladores de referencia 1.0.33.
 
           - **Windows (.exe):** instalador de esta compilación.
