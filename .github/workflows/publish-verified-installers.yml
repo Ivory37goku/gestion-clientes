@@ -11,6 +11,7 @@ permissions:
   contents: write
 
 concurrency:
+  cancel-in-progress: true
   group: publish-gestion-clientes-1.0.25
 
 jobs:
@@ -24,31 +25,33 @@ jobs:
       VERSION: '1.0.25'
       BUILD_COMMIT: 'a22c80f706f2bd53b1e68c97c8ed88ec7b7c3fd5'
       WINDOWS_RUN: '46191560094'
-      ANDROID_RUN: '46191141610'
     steps:
       - name: Validate and download build artifacts
         shell: bash
         run: |
-          for run in "$WINDOWS_RUN" "$ANDROID_RUN"; do
-            gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg commit "$BUILD_COMMIT" '.head_sha == $commit and .head_branch == "main" and .conclusion == "success"'
-          done
+          gh api "repos/$GH_REPO/actions/runs/$WINDOWS_RUN" | jq -e --arg commit "$BUILD_COMMIT" '.head_sha == $commit and .head_branch == "main" and .conclusion == "success"'
           gh run download "$WINDOWS_RUN" --name 'gestion-clientes-windows' --dir windows
-          gh run download "$ANDROID_RUN" --name 'gestion-clientes-android-apk' --dir android
           shopt -s nullglob
           windows=(windows/*.exe)
-          android=(android/*.apk)
-          [[ ${#windows[@]} -eq 1 && ${#android[@]} -eq 1 ]]
+          [[ ${#windows[@]} -eq 1 ]]
           mkdir assets
           mv "${windows[0]}" "assets/gestion-clientes-$VERSION-windows.exe"
-          mv "${android[0]}" "assets/gestion-clientes-$VERSION-android-debug.apk"
       - name: Publish GitHub Release
         shell: bash
         run: |
-          gh release create "v$VERSION" assets/* --target "$BUILD_COMMIT" --title "Gestión Clientes $VERSION" --latest=true --notes-file - <<EOF
+          cat > release-notes.md <<EOF
           La instalación limpia, el arranque y la desinstalación de Windows se probaron en GitHub Actions. Compilación de la rama main 1.0.25, anterior a los instaladores de referencia 1.0.33.
 
           - **Windows (.exe):** instalador de esta compilación.
-          - **Android (.apk):** compilación de pruebas con firma de depuración. Usa un entorno de prueba. Una instalación existente con una firma diferente no se puede actualizar con este APK.
 
-          [Compilación Windows](https://github.com/$GH_REPO/actions/runs/$WINDOWS_RUN) · [Compilación Android](https://github.com/$GH_REPO/actions/runs/$ANDROID_RUN)
+          [Compilación Windows](https://github.com/$GH_REPO/actions/runs/$WINDOWS_RUN)
           EOF
+          apk="$(basename "$(ls assets/*.exe)" -windows.exe)-android-debug.apk"
+          if gh release view "v$VERSION" --json assets --jq '.assets[].name' > published-assets.txt; then
+            if grep -Fxq "$apk" published-assets.txt; then
+              gh release delete-asset "v$VERSION" "$apk" --yes
+            fi
+            gh release edit "v$VERSION" --notes-file release-notes.md
+          else
+            gh release create "v$VERSION" assets/* --target "$BUILD_COMMIT" --title "Gestión Clientes $VERSION" --latest=true --notes-file release-notes.md
+          fi
