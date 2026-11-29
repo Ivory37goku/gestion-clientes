@@ -238,7 +238,7 @@ notify pgrst, 'reload schema';`;
     'Gran Canaria': [27.96, -15.57], Tenerife: [28.27, -16.64], Lanzarote: [29.03, -13.64], Fuerteventura: [28.36, -14.05],
     'La Palma': [28.66, -17.86], 'La Gomera': [28.12, -17.22], 'El Hierro': [27.74, -18.03], 'La Graciosa': [29.23, -13.50]
   };
-  const TITLES = { dashboard: 'Resumen', myday: 'Mi día', agenda: 'Agenda', visits: 'Visitas', leads: 'Leads', clients: 'Clientes', works: 'Obras', tasks: 'Tareas', incidents: 'Incidencias', maintenance: 'Mantenimiento', checklists: 'Checklists', quotes: 'Presupuestos', finance: 'Facturas y gastos', documents: 'Documentos', reports: 'Informes', team: 'Equipo', settings: 'Ajustes' };
+  const TITLES = { dashboard: 'Resumen', cola: 'Contactar hoy', myday: 'Mi día', agenda: 'Agenda', visits: 'Visitas', leads: 'Leads', clients: 'Clientes', works: 'Obras', tasks: 'Tareas', incidents: 'Incidencias', maintenance: 'Mantenimiento', checklists: 'Checklists', quotes: 'Presupuestos', finance: 'Facturas y gastos', documents: 'Documentos', reports: 'Informes', team: 'Equipo', settings: 'Ajustes' };
   const TASK_CATEGORIES = ['General', 'Incidencia', 'Mantenimiento', 'Checklist'];
   const STATUS = {
     lead: ['Nuevo', 'Contactado', 'Cualificado', 'Propuesta enviada', 'Ganado', 'Perdido'],
@@ -974,11 +974,14 @@ notify pgrst, 'reload schema';`;
     $('#leads-count').textContent = leadsDue ? String(leadsDue) : '';
     $('#agenda-count').textContent = String(upcomingCount() || '');
     $('#myday-count').textContent = String(todayCount || '');
+    const queue = contactQueue();
+    $('#cola-count').textContent = String(queue.length || '');
     $('#incidents-count').textContent = String(incidentsDue || '');
     $('#visits-count').textContent = String(visitsDue || '');
     const root = $('#view-root');
-    root.innerHTML = view === 'dashboard' ? renderDashboard()
+    root.innerHTML = view === 'dashboard' ? renderDashboard(queue)
       : view === 'inbox' ? renderInbox()
+      : view === 'cola' ? renderContactQueue(queue)
       : view === 'myday' ? renderMyDay()
       : view === 'agenda' ? renderAgenda()
       : view === 'visits' ? renderVisits()
@@ -1086,19 +1089,13 @@ notify pgrst, 'reload schema';`;
     if (commitChange(() => { data.inbox.push({ ...entry, id: uid(), createdAt: timestamp, updatedAt: timestamp }); })) render();
   }
 
-  function renderDashboard() {
+  function renderDashboard(queue = contactQueue()) {
     const activeWorks = data.works.filter(w => w.status === 'En curso').length;
     const openLeads = data.leads.filter(l => !['Ganado', 'Perdido'].includes(l.stage));
     const weighted = openLeads.reduce((sum, l) => sum + num(l.value) * (Number(l.probability || defaultProbability(l.stage)) / 100), 0);
     const outstandingTotal = data.invoices.reduce((s, i) => s + outstanding(i), 0);
     const dueTasks = data.tasks.filter(t => isTaskOpen(t) && t.due).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 5);
-    const followups = data.leads.filter(l => l.stage !== 'Ganado' && l.stage !== 'Perdido' && l.nextDate).sort((a, b) => a.nextDate.localeCompare(b.nextDate)).slice(0, 5);
     const workRows = data.works.filter(w => !['Terminada', 'Entregada', 'Cancelada'].includes(w.status)).sort((a, b) => (a.end || '9999').localeCompare(b.end || '9999')).slice(0, 4);
-    const pipeline = STATUS.lead.slice(0, 4).map(stage => {
-      const subset = openLeads.filter(l => l.stage === stage);
-      const max = Math.max(1, ...STATUS.lead.slice(0, 4).map(s => openLeads.filter(l => l.stage === s).length));
-      return '<div class="pipe-step"><div class="pipe-label">' + esc(stage) + '</div><div class="pipe-value">' + subset.length + '</div><div class="pipe-bar"><i style="width:' + Math.round(subset.length / max * 100) + '%"></i></div></div>';
-    }).join('');
     const onboarding = CORE.onboardingChecklist(data.company, data.leads, data.clients, data.works);
     const nextSetupStep = onboarding.nextStep;
     const setupCopy = {
@@ -1112,18 +1109,43 @@ notify pgrst, 'reload schema';`;
         ? newBtn('lead', 'Crear lead') + btn('＋ Nuevo cliente', 'new', '', ' data-type="client"')
         : nextSetupStep === 'work' ? newBtn('work', 'Crear obra') : '';
     const setup = nextSetupStep ? '<section class="setup-card" aria-label="Puesta en marcha"><div class="setup-copy"><p class="eyebrow">INICIO RÁPIDO · ' + onboarding.completed + ' DE ' + onboarding.total + ' PASOS</p><h2>' + esc(setupCopy[nextSetupStep][0]) + '</h2><p>' + esc(setupCopy[nextSetupStep][1]) + '</p></div><div class="setup-steps" role="list">' + onboarding.steps.map((step, index) => '<span class="setup-step" role="listitem" data-state="' + (step.complete ? 'complete' : step.id === nextSetupStep ? 'next' : 'pending') + '"><span class="setup-step-mark" aria-hidden="true">' + (step.complete ? '✓' : String(index + 1)) + '</span>' + esc(step.label) + '</span>').join('') + '</div><div class="setup-actions">' + setupActions + '</div></section>' : '';
-    const hero = '<section class="hero dashboard-hero"><div class="hero-main"><p class="eyebrow">PANEL DE CONTROL · ' + esc(new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })) + '</p><h1>' + (data.company.name ? 'Bienvenido, <span>' + esc(data.company.owner || data.company.name) + '</span>' : 'Tu negocio, <span>bajo control.</span>') + '</h1><p>Clientes, obras y equipo en un mismo sitio. Aquí tienes lo que requiere atención y el estado actual del negocio.</p></div>' + dashboardFocus() + '<div class="hero-actions">' + newBtn('lead', 'Nuevo lead') + newBtn('client', 'Nuevo cliente') + newBtn('work', 'Nueva obra') + newBtn('quote', 'Nuevo presupuesto') + '</div></section>';
-    const kpis = '<div class="kpis">' +
-      kpi('Oportunidades abiertas', openLeads.length, money(weighted) + ' valor ponderado', '✳') +
-      kpi('Obras activas', activeWorks, data.works.length + ' obras registradas', '▦') +
-      kpi('Pendiente de cobro', money(outstandingTotal), data.invoices.filter(i => outstanding(i) > 0).length + ' facturas abiertas', '€') +
-      kpi('Tareas abiertas', data.tasks.filter(t => isTaskOpen(t)).length, dueTasks.filter(t => t.due && t.due < today).length + ' vencidas', '☷') + '</div>';
+    const attn = renderAttention();
+    const hr = new Date().getHours(); const greet = hr < 13 ? 'Buenos días' : hr < 21 ? 'Buenas tardes' : 'Buenas noches';
+    const who = (data.company.owner || '').trim().split(/\s+/)[0] || data.company.name || '';
+    const overdueN = data.tasks.filter(t => isTaskOpen(t) && t.due && t.due < today).length;
+    const hero = '<section class="cmd-hero"><div class="cmd-copy"><p class="eyebrow">' + esc(new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })) + '</p><h1>' + greet + (who ? ', <span>' + esc(who) + '</span>' : '') + '</h1><p class="cmd-lead">' + (queue.length ? '<b>' + queue.length + '</b> ' + (queue.length === 1 ? 'contacto espera' : 'contactos esperan') + ' tu llamada' : 'No tienes contactos pendientes') + (overdueN ? ' · <b class="bad">' + overdueN + '</b> tareas vencidas' : '') + '.</p><div class="cmd-actions"><button class="btn btn-primary" data-view="cola">Contactar hoy</button>' + newBtn('lead', 'Nuevo lead') + newBtn('client', 'Nuevo cliente') + newBtn('quote', 'Nuevo presupuesto') + btn('Nueva tarea', 'new', '', ' data-type="task"') + btn('Nueva obra', 'new', '', ' data-type="work"') + '</div></div><div class="cmd-sun">' + cqArc(queue) + '<span>' + queue.length + ' en cola</span></div></section>';
+    const kp = (label, val, sub, tone) => '<div class="cmd-kpi ' + tone + '"><span>' + esc(label) + '</span><strong>' + esc(String(val)) + '</strong><small>' + esc(sub) + '</small></div>';
+    const kpis = '<div class="cmd-kpis">' + kp('Valor ponderado', money(weighted), openLeads.length + ' oportunidades abiertas', 'sun') + kp('Obras activas', activeWorks, data.works.length + ' registradas', 'sea') + kp('Pendiente de cobro', money(outstandingTotal), data.invoices.filter(i => outstanding(i) > 0).length + ' facturas abiertas', outstandingTotal ? 'hot' : 'sea') + kp('Tareas abiertas', data.tasks.filter(t => isTaskOpen(t)).length, overdueN + ' vencidas', overdueN ? 'hot' : 'sea') + '</div>';
+    const stageSum = (st) => data.leads.filter(l => l.stage === st).reduce((a, l) => a + num(l.value), 0);
+    const maxSum = Math.max(1, ...STATUS.lead.slice(0, 5).map(stageSum));
+    const funnel = '<div class="cmd-funnel">' + STATUS.lead.slice(0, 5).map((st, k) => { const n = data.leads.filter(l => l.stage === st).length; return '<div class="cmd-fn"><div class="cmd-fn-top"><span>' + esc(st) + '</span><b>' + n + '</b></div><div class="cmd-fn-bar"><i class="s' + k + '" style="width:' + Math.max(n ? 6 : 0, Math.round(stageSum(st) / maxSum * 100)) + '%"></i></div><small>' + esc(money(stageSum(st))) + '</small></div>'; }).join('') + '</div>';
+    const queueMini = queue.length ? '<div class="cmd-mini">' + queue.slice(0, 3).map(entry =>
+      '<div class="cmd-q ' + cqHeat(entry) + '" data-contact-group><div><strong>' +
+      esc(entry.lead.name || entry.lead.company) + '</strong><small>' +
+      esc(entry.lead.stage + ' · ' + cqReason(entry)) + '</small></div>' +
+      contactActions('lead', entry.lead, entry.idle, false) + '</div>').join('') +
+      '</div>' : '<p class="muted">Sin contactos pendientes.</p>';
+    const works3 = workRows.slice(0, 4).map(w => '<button class="cmd-w" data-action="detail" data-type="work" data-id="' + esc(w.id) + '"><div class="cmd-w-top"><strong>' + esc(w.name) + '</strong><span>' + (num(w.progress) || 0) + '%</span></div><div class="cmd-fn-bar"><i class="s1" style="width:' + (num(w.progress) || 0) + '%"></i></div><small>' + esc(w.status + (w.end ? ' · entrega ' + dateFmt(w.end) : '')) + '</small></button>').join('') || '<p class="muted">Aún no hay obras en marcha.</p>';
+    const inv3 = data.invoices.filter(i => outstanding(i) > 0).sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).slice(0, 3).map(i => '<button class="cmd-inv ' + (i.due && i.due < today ? 'late' : '') + '" data-action="detail" data-type="invoice" data-id="' + esc(i.id) + '"><span>' + esc(i.title || i.number) + '<small>' + (i.due ? (i.due < today ? 'vencida ' : 'vence ') + esc(dateFmt(i.due)) : 'sin fecha') + '</small></span><b>' + esc(money(outstanding(i))) + '</b></button>').join('') || '<p class="muted">No hay cobros pendientes.</p>';
     const tasksContent = dueTasks.length ? '<div class="list">' + dueTasks.map(t => row(t.title, (workName(t.workId) || selected(data.clients, t.clientId) || 'Sin obra asignada') + ' · vence ' + dateFmt(t.due), t.status, '<span class="row-date">' + esc(dateFmt(t.due, { day: '2-digit', month: 'short' })) + '</span>', '', t.id, 'task')).join('') + '</div>' : empty('Sin tareas próximas', 'Crea tareas y asígnalas a una obra para tenerlas a mano.', 'task', 'Crear tarea');
-    const leadContent = followups.length ? '<div class="list">' + followups.map(l => row(l.name || l.company, (l.company && l.name ? l.company + ' · ' : '') + 'seguimiento ' + dateFmt(l.nextDate), l.stage, '<span class="row-amount">' + esc(money(l.value)) + '</span>', '', l.id, 'lead')).join('') + '</div>' : empty('Sin seguimientos programados', 'Añade una fecha de seguimiento a un lead.', 'lead', 'Añadir lead');
-    const worksContent = workRows.length ? '<div class="list">' + workRows.map(w => row(w.name, selected(data.clients, w.clientId) + (w.end ? ' · entrega ' + dateFmt(w.end) : ''), w.status, '<span class="row-amount">' + esc(money(w.budget)) + '</span>', '', w.id, 'work')).join('') + '</div>' : empty('Aún no hay obras', 'Las obras de tu empresa aparecerán aquí.', 'work', 'Crear obra');
-    const todayPanel = renderAttention();
-    const activity = renderRecentActivity();
-    return setup + hero + kpis + todayPanel + '<div class="dashboard-columns">' + card('Embudo comercial', '<div class="pipeline">' + pipeline + '</div>', openLeads.length + ' oportunidades activas', '<button class="text-link" data-view="leads">Abrir CRM →</button>') + '<div class="dashboard-lower-grid">' + card('Tareas por delante', tasksContent, 'Próximos vencimientos', '<button class="text-link" data-view="tasks">Ver todas →</button>') + card('Obras en marcha', worksContent, 'Planificación y avance', '<button class="text-link" data-view="works">Ver todas →</button>') + activity + card('Seguimientos comerciales', leadContent, 'Próximas llamadas y oportunidades', '<button class="text-link" data-view="leads">Ver leads →</button>') + '</div></div>';
+    const cdates = {};
+    const seen = new Set();
+    for (const record of [...data.leads, ...data.clients, ...data.works]) {
+      for (const activity of record.activityLog || []) {
+        if (!activity.id || !activity.date || activity.kind === 'Nota' || seen.has(activity.id)) continue;
+        seen.add(activity.id);
+        cdates[activity.date] = (cdates[activity.date] || 0) + 1;
+      }
+    }
+    const dayN = (n) => { const d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() - n); return dateKey(d); };
+    const series = Array.from({ length: 14 }, (_, k) => ({ d: dayN(13 - k), n: cdates[dayN(13 - k)] || 0 }));
+    const wk1 = series.slice(7).reduce((t, x) => t + x.n, 0), wk0 = series.slice(0, 7).reduce((t, x) => t + x.n, 0);
+    let streak = 0; for (let k = cdates[today] ? 0 : 1; cdates[dayN(k)]; k++) streak++;
+    const smax = Math.max(1, ...series.map(x => x.n));
+    const diff = wk1 - wk0;
+    const rhythm = '<div class="cmd-rh"><div class="cmd-rh-stats"><div><strong>' + wk1 + '</strong><span>contactos esta semana</span></div><div><strong class="' + (diff >= 0 ? 'up' : 'down') + '">' + (diff >= 0 ? '+' : '') + diff + '</strong><span>frente a la semana anterior</span></div><div><strong class="sunc">' + streak + '</strong><span>' + (streak === 1 ? 'día seguido' : 'días seguidos') + ' contactando</span></div></div><div class="cmd-bars" role="img" aria-label="Contactos registrados en los últimos 14 días">' + series.map(x => '<i class="' + (x.d === today ? 'now' : '') + '" style="height:' + Math.max(6, Math.round(x.n / smax * 100)) + '%" title="' + esc(dateFmt(x.d) + ': ' + x.n) + '"></i>').join('') + '</div></div>';
+    const activityCard = renderRecentActivity();
+    return setup + hero + kpis + '<div class="cmd-grid"><div class="cmd-a">' + card('Contactar hoy', queueMini, 'Los más urgentes de tu cola', '<button class="text-link" data-view="cola">Ver todos →</button>') + '</div><div class="cmd-b">' + card('Embudo comercial', funnel, 'Valor por etapa', '<button class="text-link" data-view="leads">Abrir CRM →</button>') + '</div><div class="cmd-c">' + attn + '</div><div class="cmd-d">' + card('Obras en marcha', '<div class="cmd-ws">' + works3 + '</div>', 'Por fecha de entrega', '<button class="text-link" data-view="works">Ver obras →</button>') + '</div><div class="cmd-e">' + card('Cobros pendientes', '<div class="cmd-invs">' + inv3 + '</div>', 'Facturas abiertas', '<button class="text-link" data-view="finance">Facturas →</button>') + '</div><div class="cmd-f">' + card('Tareas por vencer', tasksContent, 'Próximas fechas', '<button class="text-link" data-view="tasks">Tareas →</button>') + '</div><div class="cmd-g">' + activityCard + '</div><div class="cmd-h">' + card('Ritmo de contacto', rhythm, 'Últimos 14 días', '<button class="text-link" data-view="cola">Contactar →</button>') + '</div></div>';
   }
 
   function renderAttention() {
@@ -1153,6 +1175,90 @@ notify pgrst, 'reload schema';`;
       return '<button class="activity-item" data-action="detail" data-type="' + x.type + '" data-id="' + esc(x.item.id) + '"><span class="activity-mark">' + esc(x.label.slice(0, 1)) + '</span><span class="activity-copy"><strong>' + esc(title) + '</strong><small>' + esc(x.label + ' · ' + state) + '</small></span><time>' + esc(dateFmt(x.stamp, { day: '2-digit', month: 'short' })) + '</time></button>';
     }).join('') + '</div>' : '<div class="activity-empty"><strong>Tu actividad aparecerá aquí</strong><p>Al crear o actualizar leads, clientes, obras y presupuestos podrás seguir los últimos movimientos.</p></div>';
     return card('Actividad reciente', content, 'Últimos registros actualizados', '<button class="text-link" data-view="reports">Ver informes →</button>');
+  }
+
+  // ── Contactar hoy: cola priorizada, plantillas y registro al contactar ──
+  function cqDays(date) {
+    const start = Date.parse(String(date || '').slice(0, 10) + 'T00:00:00Z');
+    return Number.isFinite(start) ? Math.max(0, (Date.parse(today + 'T00:00:00Z') - start) / 86400000) : null;
+  }
+
+  function cqLastContact(type, record) {
+    return activitiesFor(type, record).find(activity => activity.kind !== 'Nota') || null;
+  }
+
+  function cqTemplate(lead, idle) {
+    const first = String(lead.name || lead.company || '').trim().split(/\s+/)[0] || '';
+    const me = (data.company.owner || '').trim().split(/\s+/)[0] || 'tu equipo';
+    const firm = data.company.name || '';
+    const hi = 'Hola' + (first ? ' ' + first : '') + ', soy ' + me + (firm ? ' de ' + firm : '') + '. ';
+    if (lead.stage === 'Nuevo') return hi + 'Gracias por escribirnos. ¿Te va bien que te llame hoy para entender qué necesitas y ver si podemos pasar a verlo?';
+    if (lead.stage === 'Contactado') return hi + 'Te escribo para retomar lo que hablamos. ¿Tienes un momento esta semana para concretar la visita?';
+    if (lead.stage === 'Cualificado') return hi + 'Ya tengo lo necesario para prepararte la propuesta. ¿Quieres que te la envíe hoy o prefieres que antes lo veamos por teléfono?';
+    if (lead.stage === 'Propuesta enviada') return hi + (idle > 10 ? 'Han pasado unos días desde la propuesta y no quiero que se te quede sin respuesta. ¿Pudiste revisarla? Si algo no te encaja, lo ajustamos.' : '¿Pudiste revisar la propuesta que te envié? Cualquier duda, te la explico en cinco minutos.');
+    return hi + 'Quería saber cómo vas con esto. ¿Hablamos?';
+  }
+  function contactQueue() {
+    const out = [];
+    data.leads.forEach(l => {
+      if (['Ganado', 'Perdido'].includes(l.stage) || (l.nextDate && l.nextDate > today)) return;
+      const last = cqLastContact('lead', l);
+      const idle = cqDays(last?.date || l.createdAt); const late = l.nextDate && l.nextDate <= today ? cqDays(l.nextDate) : null;
+      if (late === null && (idle === null || idle < 7)) return;
+      const score = (late !== null ? 40 + late * 3 : 0) + Math.min(idle || 0, 30) + Math.min((Number(l.value) || 0) / 1000, 30) + (l.stage === 'Propuesta enviada' ? 25 : l.stage === 'Nuevo' ? 20 : 0);
+      out.push({ lead: l, idle, late, last, score });
+    });
+    return out.sort((a, b) => b.score - a.score);
+  }
+  const cqHeat = (q) => (q.late !== null && q.late > 2) || (q.idle || 0) > 14 ? 'hot' : ((q.late || 0) > 0 || (q.idle || 0) > 9) ? 'warm' : 'cool';
+  function cqArc(queue) {
+    const n = Math.min(queue.length, 12);
+    const dots = queue.slice(0, n).map((q, i) => { const a = Math.PI * (1 - (i + 1) / (n + 1)); return '<circle class="cq-dot ' + cqHeat(q) + '" cx="' + (120 + 100 * Math.cos(a)).toFixed(1) + '" cy="' + (120 - 100 * Math.sin(a)).toFixed(1) + '" r="5.5"/>'; }).join('');
+    return '<svg class="cq-arc" viewBox="0 0 240 132" aria-hidden="true"><path class="cq-arc-track" d="M20 120A100 100 0 0 1 220 120"/><line class="cq-horizon" x1="4" y1="120" x2="236" y2="120"/>' + dots + '</svg>';
+  }
+  function cqReason(entry) {
+    if (entry.late === 0) return 'Seguimiento para hoy';
+    if (entry.late > 0) return 'Seguimiento atrasado ' + entry.late + ' d';
+    return 'Sin contacto desde hace ' + entry.idle + ' días';
+  }
+
+  function contactActions(type, record, idle, editable) {
+    const digits = phoneDigits(record.phone);
+    if (digits.length < 10 || digits.length > 15) return '<span class="muted small">Sin teléfono válido</span>';
+    const attributes = ' data-action="queue-contact" data-type="' + type + '" data-id="' + esc(record.id) + '"';
+    const draft = cqTemplate(record, idle || 0);
+    const message = '<textarea aria-label="Mensaje sugerido" rows="4" data-contact-message' +
+      (editable ? '' : ' hidden') + '>' + esc(draft) + '</textarea>';
+    return (editable ? '<details class="cq-msg"><summary>Mensaje sugerido</summary>' + message + '</details>' : message) +
+      '<a class="btn btn-primary btn-sm" href="tel:+' + digits + '"' + attributes + ' data-kind="Llamada">Llamar</a>' +
+      (whatsappUrl(record.phone, '') ? '<a class="btn btn-sm" href="' + esc(whatsappUrl(record.phone, draft)) +
+        '" target="_blank" rel="noopener"' + attributes + ' data-kind="WhatsApp">WhatsApp</a>' : '');
+  }
+
+  function renderContactQueue(queue) {
+    const counts = { hot: 0, warm: 0, cool: 0 };
+    for (const entry of queue) counts[cqHeat(entry)]++;
+    const stats = ['Urgentes', 'Enfriándose', 'Al día'].map((label, index) => {
+      const tone = ['hot', 'warm', 'cool'][index];
+      return '<div><b class="' + tone + '">' + counts[tone] + '</b><span>' + label + '</span></div>';
+    }).join('');
+    const hero = '<section class="cq-hero">' + cqArc(queue) + '<div class="cq-hero-copy"><strong class="cq-big">' +
+      queue.length + '</strong><span>' + (queue.length === 1 ? 'persona espera tu contacto' : 'personas esperan tu contacto') +
+      '</span></div><div class="cq-stats">' + stats + '</div></section>';
+    const cards = queue.map(entry => {
+      const { lead, last, idle } = entry;
+      const detail = [lead.company && lead.name ? lead.company : '', lead.island, lead.stage, lead.temperature].filter(Boolean).join(' · ');
+      return '<article class="cq-card ' + cqHeat(entry) + '" data-contact-group><header><div><h2>' + esc(lead.name || lead.company) +
+        '</h2><p>' + esc(detail) + '</p></div><span class="cq-value">' + esc(money(lead.value)) + '</span></header>' +
+        '<p class="cq-why">' + esc(cqReason(entry)) + '</p>' +
+        (last ? '<p class="cq-last"><b>' + esc(last.kind + ' · ' + dateFmt(last.date)) + '</b> ' + esc(String(last.summary || '').slice(0, 140)) +
+        '</p>' : '<p class="cq-last">Todavía no hay contactos registrados.</p>') +
+        '<div class="cq-actions">' + contactActions('lead', lead, idle, true) +
+        '<button class="btn btn-sm" type="button" data-action="contact-snooze" data-id="' + esc(lead.id) + '">Posponer 2 días</button>' +
+        '<button class="btn btn-sm" type="button" data-action="detail" data-type="lead" data-id="' + esc(lead.id) + '">Ficha</button></div></article>';
+    }).join('');
+    return header('Contacto', 'Contactar hoy') + hero + (cards ? '<div class="cq-list">' + cards + '</div>' :
+      empty('Sin contactos pendientes', 'Los seguimientos para hoy aparecerán aquí.', 'lead', 'Añadir lead'));
   }
 
   let callQueueIndex = 0;
@@ -1246,45 +1352,6 @@ notify pgrst, 'reload schema';`;
     const people = data.team.slice().sort((a, b) => (a.active === false) - (b.active === false) || String(a.name || '').localeCompare(String(b.name || ''), 'es'));
     const list = people.length ? '<div class="team-grid">' + people.map(p => '<article class="team-card"><div class="team-card-top"><span class="team-avatar">' + esc((p.name || '?').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()) + '</span><span class="team-state ' + (p.active === false ? 'inactive' : '') + '">' + (p.active === false ? 'Inactivo' : 'Activo') + '</span></div><h3>' + esc(p.name) + '</h3><p>' + esc(p.role || 'Sin puesto indicado') + '</p><div class="team-contact">' + (p.phone ? '<a href="tel:' + esc(p.phone) + '">' + esc(p.phone) + '</a>' : '') + (p.email ? '<a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' : '') + '</div><div class="team-card-actions"><button type="button" class="btn btn-sm" data-action="detail" data-type="team" data-id="' + esc(p.id) + '">Ver ficha</button><button type="button" class="btn btn-sm" data-action="edit" data-type="team" data-id="' + esc(p.id) + '">Editar</button></div></article>').join('') + '</div>' : empty('Aún no has añadido a tu equipo', 'Añade las personas que participan en las obras y asígnalas después a tareas y visitas.', 'team', 'Añadir persona');
     return header('OPERACIONES', 'Equipo', 'Responsables y colaboradores de tu empresa.', newBtn('team', 'Añadir persona')) + '<div class="team-summary">' + kpi('Personas activas', people.filter(p => p.active !== false).length, 'disponibles para asignación', '♧') + kpi('Obras con responsable', new Set(data.works.filter(w => w.owner).map(w => w.owner)).size, 'responsables asignados', '▦') + kpi('Tareas asignadas', data.tasks.filter(t => t.owner && isTaskOpen(t)).length, 'trabajos abiertos', '☷') + '</div>' + card('Personas y colaboradores', list, people.length + ' fichas de equipo');
-  }
-  function dashboardFocus() {
-    const openTasks = data.tasks.filter(task => isTaskOpen(task)).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
-    const openLeads = data.leads.filter(lead => !['Ganado', 'Perdido'].includes(lead.stage) && lead.nextDate).sort((a, b) => a.nextDate.localeCompare(b.nextDate));
-    const overdueTask = openTasks.find(task => task.due && task.due < today);
-    const dueLead = openLeads.find(lead => lead.nextDate <= today);
-    const nextTask = openTasks[0];
-    const nextLead = openLeads[0];
-    let heading = 'Nada urgente ahora mismo';
-    let copy = 'No tienes tareas abiertas ni seguimientos para hoy.';
-    let action = '<button type="button" class="btn btn-primary btn-sm" data-action="new" data-type="lead">Crear un lead</button>';
-    let eyebrow = 'TU SIGUIENTE MEJOR PASO';
-    if (overdueTask) {
-      heading = overdueTask.title || 'Tarea pendiente';
-      copy = 'Vencida ' + dateFmt(overdueTask.due) + (workName(overdueTask.workId) ? ' · ' + workName(overdueTask.workId) : '');
-      action = '<button type="button" class="btn btn-primary btn-sm" data-action="detail" data-type="task" data-id="' + esc(overdueTask.id) + '">Abrir tarea →</button>';
-      eyebrow = 'TAREA QUE PIDE ATENCIÓN';
-    } else if (dueLead) {
-      heading = dueLead.name || dueLead.company || 'Seguimiento comercial';
-      copy = 'Toca retomar esta oportunidad hoy' + (dueLead.company && dueLead.name ? ' · ' + dueLead.company : '');
-      action = '<button type="button" class="btn btn-primary btn-sm" data-action="detail" data-type="lead" data-id="' + esc(dueLead.id) + '">Abrir lead →</button>';
-      eyebrow = 'SEGUIMIENTO DE HOY';
-    } else if (nextLead && (!nextTask || nextLead.nextDate < (nextTask.due || '9999'))) {
-      heading = nextLead.name || nextLead.company || 'Seguimiento comercial';
-      copy = 'Próximo seguimiento · ' + dateFmt(nextLead.nextDate);
-      action = '<button type="button" class="btn btn-primary btn-sm" data-action="detail" data-type="lead" data-id="' + esc(nextLead.id) + '">Abrir lead →</button>';
-      eyebrow = 'PRÓXIMO PASO COMERCIAL';
-    } else if (nextTask) {
-      heading = nextTask.title || 'Tarea pendiente';
-      copy = (nextTask.due ? 'Vence ' + dateFmt(nextTask.due) : 'Sin fecha límite') + (workName(nextTask.workId) ? ' · ' + workName(nextTask.workId) : '');
-      action = '<button type="button" class="btn btn-primary btn-sm" data-action="detail" data-type="task" data-id="' + esc(nextTask.id) + '">Abrir tarea →</button>';
-      eyebrow = 'SIGUIENTE TAREA';
-    } else if (nextLead) {
-      heading = nextLead.name || nextLead.company || 'Seguimiento comercial';
-      copy = 'Próximo seguimiento · ' + dateFmt(nextLead.nextDate);
-      action = '<button type="button" class="btn btn-primary btn-sm" data-action="detail" data-type="lead" data-id="' + esc(nextLead.id) + '">Abrir lead →</button>';
-      eyebrow = 'PRÓXIMO PASO COMERCIAL';
-    }
-    return '<aside class="hero-focus" aria-label="Siguiente paso recomendado"><p class="focus-eyebrow">✦ ' + esc(eyebrow) + '</p><strong>' + esc(heading) + '</strong><p>' + esc(copy) + '</p>' + action + '</aside>';
   }
   function kpi(label, value, note, symbol) { return '<div class="kpi"><div class="kpi-label"><span>' + esc(label) + '</span><span class="kpi-symbol">' + symbol + '</span></div><div class="kpi-value">' + esc(value) + '</div><div class="kpi-note">' + esc(note) + '</div></div>'; }
   function defaultProbability(stage) { return ({ Nuevo: 10, Contactado: 25, Cualificado: 50, 'Propuesta enviada': 75 })[stage] || 0; }
@@ -2840,6 +2907,13 @@ notify pgrst, 'reload schema';`;
     const solarPanel = type === 'work' ? renderSolarStudyPanel(item, id) : '';
     const locationPanel = renderLocationPanel(type, item);
     const activityPanel = activityTimeline(type, item);
+    const lastContact = ['lead', 'client'].includes(type) && item.phone ? cqLastContact(type, item) : null;
+    const idle = cqDays(lastContact?.date);
+    const contactBar = ['lead', 'client'].includes(type) && item.phone
+      ? '<div class="ctc-bar ' + (idle > 14 ? 'hot' : idle === null || idle > 9 ? 'warm' : 'cool') +
+        '" data-contact-group><div class="ctc-info"><strong>' +
+        (idle === null ? 'Sin contactos registrados' : idle === 0 ? 'Contactado hoy' : 'Último contacto hace ' + idle + ' d') +
+        '</strong><small>' + esc(item.phone) + '</small></div>' + contactActions(type, item, idle, false) + '</div>' : '';
     const pinnedNote = ['lead', 'client'].includes(type) && item.pinnedNote
       ? '<section class="context-panel"><h3>Nota fijada</h3><p>' + esc(item.pinnedNote) + '</p></section>' : '';
     const temperatures = type === 'lead' ? '<section class="context-panel"><h3>Temperatura del lead</h3><div class="view-switch">' + LEAD_TEMPERATURES.map(temperature =>
@@ -2851,7 +2925,7 @@ notify pgrst, 'reload schema';`;
     const imagePreview = type === 'document' && /^image\/(jpeg|png|webp)$/.test(item.attachment?.type)
       ? '<img class="document-preview" alt="' + esc(item.attachment.name) + '" src="' + esc(attachmentImageUrl(item.attachment)) + '">' : '';
     const documentHeader = ['quote', 'invoice'].includes(type) ? documentBrandMarkup(type, item) : '';
-    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + pinnedNote + temperatures + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + imagePreview + relationships + '</div><div class="modal-foot"><div>' + extraActions + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
+    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + contactBar + pinnedNote + temperatures + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + imagePreview + relationships + '</div><div class="modal-foot"><div>' + extraActions + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
     $('#modal-root').innerHTML = modal;
     if (internalProfit) updateQuoteProfitSummary($('.quote-profit-summary', $('#modal-root')), quoteProfitStats(item.items, item.amount));
   }
@@ -4351,13 +4425,26 @@ notify pgrst, 'reload schema';`;
     }
     if (action === 'toggle-view-mode') { const key = target.dataset.listKey; if (key && viewModes[key]) { viewModes[key] = target.dataset.viewMode === 'board' ? 'board' : 'list'; render(); } return; }
     if (action === 'settings-tab') { settingsTab = target.dataset.tab || 'empresa'; if (view !== 'settings') { setView('settings'); return; } updateNavigationState(); render(); return; }
+    if (action === 'contact-snooze') {
+      const lead = data.leads.find(item => item.id === target.dataset.id);
+      if (!lead) return;
+      const date = new Date(today + 'T12:00:00');
+      date.setDate(date.getDate() + 2);
+      const nextDate = dateKey(date);
+      if (commitChange(() => { lead.nextDate = nextDate; lead.updatedAt = nowIso(); })) {
+        render();
+        toast('Seguimiento movido al ' + dateFmt(nextDate) + '.', 'good');
+      }
+      return;
+    }
     if (action === 'queue-step') {
       callQueueIndex += Number(target.dataset.delta);
       render();
       return;
     }
     if (action === 'queue-contact') {
-      const lead = data.leads.find(item => item.id === target.dataset.id);
+      const type = target.dataset.type === 'client' ? 'client' : 'lead';
+      const lead = (type === 'client' ? data.clients : data.leads).find(item => item.id === target.dataset.id);
       if (!lead) { event.preventDefault(); return; }
       const start = lead.contactFrom;
       const end = lead.contactUntil;
@@ -4367,7 +4454,15 @@ notify pgrst, 'reload schema';`;
         event.preventDefault();
         return;
       }
-      openActivityForm('lead', target.dataset.id, null, '', target.dataset.kind === 'WhatsApp' ? 'WhatsApp' : 'Llamada');
+      const channel = target.dataset.kind === 'WhatsApp' ? 'WhatsApp' : 'Llamada';
+      const group = target.closest('[data-contact-group]');
+      const message = channel === 'WhatsApp' && group ? ($('[data-contact-message]', group)?.value || '').trim() : '';
+      if (channel === 'WhatsApp' && group) {
+        const url = whatsappUrl(lead.phone, message);
+        if (!url) { event.preventDefault(); return; }
+        target.href = url;
+      }
+      openActivityForm(type, lead.id, null, message, channel);
       return;
     }
     if (action === 'myday-shift') { callQueueIndex = 0; const d = new Date((myDayDate || today) + 'T12:00:00'); d.setDate(d.getDate() + Number(target.dataset.delta || 0)); myDayDate = dateKey(d); render(); return; }
@@ -4529,6 +4624,17 @@ notify pgrst, 'reload schema';`;
     }
   });
   document.addEventListener('input', (event) => {
+    if (event.target.matches("[data-contact-message]")) {
+      const link = $('[data-kind="WhatsApp"]', event.target.closest('[data-contact-group]'));
+      if (link) {
+        const url = new URL(link.href);
+        const message = event.target.value.trim();
+        if (message) url.searchParams.set('text', message);
+        else url.searchParams.delete('text');
+        link.href = url;
+      }
+      return;
+    }
     if (event.target.form && event.target.form.id === 'branding-form') {
       if (['primaryColor', 'secondaryColor'].includes(event.target.name)) {
         const primary = $('[name="primaryColor"]', event.target.form).value.toUpperCase();

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'gestion-clientes-v44';
+const CACHE = 'gestion-clientes-v45';
 const ASSETS = [
   './',
   './index.html',
@@ -56,7 +56,9 @@ self.addEventListener('fetch', event => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const cached = await cache.match(request);
+    const assetUrl = new URL(url.pathname, url.origin).href;
+    const cached = (await cache.match(request)) ||
+      (ASSET_URLS.has(assetUrl) ? await cache.match(assetUrl) : undefined);
     if (cached) return cached;
     const response = await fetch(request);
     if (response.ok) await cache.put(request, response.clone());

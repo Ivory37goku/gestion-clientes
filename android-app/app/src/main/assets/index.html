@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./brand-icon.svg" data-brand-favicon>
   <link rel="alternate icon" href="./icon-192.png" data-brand-favicon>
   <link rel="apple-touch-icon" href="./icon-192.png" data-brand-favicon>
-  <link rel="stylesheet" href="./styles.css?v=1.0.36">
+  <link rel="stylesheet" href="./styles.css?v=1.0.36-dashboard">
   <title>Gestión Clientes</title>
 </head>
 <body>
@@ -26,6 +26,7 @@
       <nav class="nav" aria-label="Navegación principal">
         <p class="nav-caption">GENERAL</p>
         <button class="nav-item active" data-view="dashboard"><span class="nav-icon">⌂</span>Resumen</button>
+        <button class="nav-item" data-view="cola"><span class="nav-icon">☀</span>Contactar hoy<span class="nav-count" id="cola-count"></span></button>
         <button class="nav-item" data-view="myday"><span class="nav-icon">◉</span>Mi día<span class="nav-count" id="myday-count"></span></button>
         <button class="nav-item" data-view="agenda"><span class="nav-icon">◷</span>Agenda<span class="nav-count" id="agenda-count"></span></button>
         <p class="nav-caption">COMERCIAL</p>
@@ -83,6 +84,6 @@
   <script src="./core.js?v=1.0.36"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
   <script src="./delivery.js?v=1.0.36"></script>
-  <script src="./app.js?v=1.0.36"></script>
+  <script src="./app.js?v=1.0.36-dashboard"></script>
 </body>
 </html>
