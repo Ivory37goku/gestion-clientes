@@ -1,0 +1,61 @@
+name: Actualizar descargas en Creaciones
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: ["Publicar instaladores finales"]
+    types: [completed]
+  release:
+    types: [published, edited, unpublished, deleted]
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: creaciones-downloads
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Exportar instaladores publicados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" |
+            python3 .github/scripts/creaciones-downloads.py "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/creaciones-releases.json"
+      - name: Actualizar la rama de descargas
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch=creaciones-releases
+          remote=$(git ls-remote --heads origin "refs/heads/$branch")
+          parent=()
+          if [[ -n "$remote" ]]; then
+            git fetch --depth=1 origin "refs/heads/$branch"
+            if git show FETCH_HEAD:releases.json | cmp -s - "$RUNNER_TEMP/creaciones-releases.json"; then
+              exit 0
+            fi
+            parent=(-p FETCH_HEAD)
+          fi
+          export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+          export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+          export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          blob=$(git hash-object -w "$RUNNER_TEMP/creaciones-releases.json")
+          tree=$(printf '100644 blob %s\treleases.json\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Actualiza instaladores publicados")
+          git push origin "$commit:refs/heads/$branch"
