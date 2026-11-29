@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'gestion-clientes-v45';
+const CACHE = 'gestion-clientes-v46';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './delivery.js',
   './vendor/pdf-lib.min.js',
   './cliente.html',
+  './privacidad-whatsapp.html',
   './styles.css',
   './app.js',
   './manifest.json',

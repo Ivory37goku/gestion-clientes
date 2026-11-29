@@ -78,10 +78,10 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Window window = getWindow();
-        window.setStatusBarColor(Color.rgb(7, 13, 24));
-        window.setNavigationBarColor(Color.rgb(7, 13, 24));
+        window.setStatusBarColor(Color.rgb(11, 16, 21));
+        window.setNavigationBarColor(Color.rgb(11, 16, 21));
 
-        int background = Color.rgb(7, 13, 24);
+        int background = Color.rgb(11, 16, 21);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(background);
 
@@ -262,9 +262,9 @@ public final class MainActivity extends Activity {
         if (showingLocalFailure) return;
         showingLocalFailure = true;
         String errorPage = "<!doctype html><html lang='es'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Error de carga</title>"
-                + "<body style='margin:0;background:#070d18;color:#f4f7fb;font:16px sans-serif;padding:32px'><h1>No se pudo abrir Gestión Clientes</h1>"
+                + "<body style='margin:0;background:#0b1015;color:#f4f7fb;font:16px sans-serif;padding:32px'><h1>No se pudo abrir Gestión Clientes</h1>"
                 + "<p>No se pudo cargar la app publicada ni los archivos locales. Tus datos guardados se conservan.</p>"
-                + "<button onclick='location.reload()' style='padding:12px 18px;border:0;border-radius:10px;background:#39ff14;font-weight:bold'>Reintentar</button></body></html>";
+                + "<button onclick='location.reload()' style='padding:12px 18px;border:0;border-radius:10px;background:#a6d94a;font-weight:bold'>Reintentar</button></body></html>";
         view.loadDataWithBaseURL("https://" + LOCAL_HOST + "/", errorPage, "text/html", "UTF-8", null);
     }
 

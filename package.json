@@ -1,6 +1,6 @@
 {
   "name": "gestion-clientes",
-  "version": "1.0.37",
+  "version": "1.0.38",
   "private": true,
   "description": "Gestión de clientes, leads, obras, tareas y finanzas.",
   "main": "desktop/main.cjs",
@@ -59,6 +59,7 @@
       "styles.css",
       "supabase-config.js",
       "cliente.html",
+      "privacidad-whatsapp.html",
       "vendor/supabase.js",
       "vendor/SUPABASE-LICENSE.txt",
       "manifest.json",

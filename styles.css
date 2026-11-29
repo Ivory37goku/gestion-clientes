@@ -830,3 +830,25 @@ table tbody tr{transition:background .12s}table tbody tr:hover{background:rgb(va
 .cmd-inv:focus-visible,.cmd-w:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
 html[data-theme="light"]{--hot:#aa341e;--sun:#825000;--sea:#096b61}
 @media print{.cq-actions,.cmd-actions,.ctc-bar{display:none!important}}
+
+/* Superficies y controles compartidos entre las pantallas de trabajo. */
+@media screen {
+  html:not([data-theme="light"]) :is(.modal-head,.global-search-results,.toast,.inbox-message,.quote-summary,.settings-tabs button.active) {
+    background:var(--panel2);
+    border-color:var(--line);
+  }
+  html:not([data-theme="light"]) :is(.search input,.global-search input,.field input,.field select,.field textarea,.toolbar select) {
+    background:var(--bg);
+    border-color:var(--line);
+  }
+  html:not([data-theme="light"]) :is(.date-block,.calendar-day,.related-record,.team-card,.quick-action) {
+    background:var(--panel);
+    border-color:var(--line);
+  }
+  html:not([data-theme="light"]) :is(.row-title,.field label) { color:var(--text); }
+  html:not([data-theme="light"]) :is(.row-meta,.nav-item:not(.active),.card-subtitle) { color:var(--muted); }
+  html:not([data-theme="light"]) :is(.toast.good,.calendar-day.is-today) { border-color:var(--sea); }
+  html:not([data-theme="light"]) .toast.bad { border-color:var(--hot); }
+  .inbox-message { border-radius:var(--radius); }
+  .settings-tabs button { min-height:36px; }
+}

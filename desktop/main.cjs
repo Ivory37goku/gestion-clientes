@@ -109,7 +109,7 @@ function createWindow() {
     minHeight: 620,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#070d18',
+    backgroundColor: '#0b1015',
     icon: iconPath,
     webPreferences: {
       preload: path.join(appRoot, 'desktop', 'preload.cjs'),
