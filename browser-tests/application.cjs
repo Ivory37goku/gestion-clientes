@@ -103,3 +103,36 @@ test('uses the redesigned contact queue to edit a message and snooze a lead', as
   assert.equal(await contact.count(), 0);
   assert.deepEqual(errors, []);
 });
+
+test('creates a quote from the simplified mobile form and keeps the total visible', async (t) => {
+  const { page, url } = await openApp(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.goto(url);
+  const nav = async view => {
+    await page.locator('#menu-toggle').first().click();
+    await page.locator('button.nav-item[data-view="' + view + '"]').click();
+  };
+  await nav('clients');
+  await page.locator('[data-action="new"][data-type="client"]').first().click();
+  const form = page.locator('#entity-form');
+  await form.getByLabel('Empresa / nombre comercial').fill('Taller Solar');
+  await form.getByLabel('Persona de contacto').fill('Ana Pérez');
+  await form.locator('button[type="submit"]').click();
+  await form.waitFor({ state: 'detached' });
+  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
+  await nav('quotes');
+  await page.locator('[data-action="new"][data-type="quote"]').first().click();
+  await form.getByRole('heading', { name: '1. Cliente y trabajo' }).waitFor();
+  await form.locator('[name="clientId"]').selectOption(await form.locator('[name="clientId"] option').filter({ hasText: 'Ana Pérez' }).getAttribute('value'));
+  await form.locator('[name="title"]').fill('Montaje de prueba');
+  assert.equal(await form.locator('[data-catalog-search]').isVisible(), false);
+  await form.getByText('Usar catálogo o generar un presupuesto solar').click();
+  assert.equal(await form.locator('[data-catalog-search]').isVisible(), true);
+  await form.getByText('Usar catálogo o generar un presupuesto solar').click();
+  await form.getByLabel('Descripción', { exact: true }).fill('Montaje');
+  await form.getByLabel('Cantidad').fill('2');
+  await form.getByLabel('Precio de venta / unidad (€)').fill('100,00');
+  assert.match(await form.locator('[data-quote-footer-total]').textContent(), /214,00/);
+  await form.getByRole('button', { name: 'Guardar presupuesto' }).click();
+  await form.waitFor({ state: 'detached' });
+  await page.getByText('Montaje de prueba', { exact: true }).first().waitFor();
+});

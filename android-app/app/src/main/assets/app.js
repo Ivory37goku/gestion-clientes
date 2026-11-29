@@ -3054,8 +3054,32 @@ notify pgrst, 'reload schema';`;
     return [{ category: 'Mano de obra', description: '', quantity: '', unit: 'horas', unitPrice: '' }];
   }
   function quoteEditorMarkup(items, includeCatalog, workId) {
-    return '<section class="quote-editor"><div class="card-head"><div><h3>Desglose del presupuesto</h3><p>Horas, desplazamiento, materiales, montaje e IGIC, con partidas listas para usar.</p></div><button type="button" class="btn btn-sm" data-action="add-quote-line">＋ Añadir partida manual</button></div>' + (includeCatalog ? quoteCatalogMarkup(workId) : '') + '<div class="quote-line-list" data-quote-line-list>' + (items || []).map(quoteLineMarkup).join('') + '</div><div class="quote-summary"><div><span>Base imponible</span><strong data-quote-base>0,00 €</strong></div><div><span>IGIC (<b data-quote-tax-rate>7</b> %)</span><strong data-quote-tax>0,00 €</strong></div><div class="quote-summary-total"><span>Total</span><strong data-quote-total>0,00 €</strong></div></div>' + quoteProfitSummaryMarkup() + '<p class="modal-note">' + (includeCatalog ? 'Los precios orientativos son tarifas de venta editables. CYPE se muestra como coste directo y exige que indiques tu precio de venta. El desglose sugerido calcula cantidades iniciales a partir de los kWp y paneles; revisa cubierta, recorridos y alcance. Los packs llave en mano ya incluyen trabajos: no los combines con las mismas partidas desglosadas.' : 'Los costes internos y el margen son privados; no se incluyen en presupuestos, facturas ni propuestas compartidas.') + '</p></section>';
+    const summary = '<div class="quote-summary"><div><span>Base imponible</span><strong data-quote-base>0,00 €</strong></div><div><span>IGIC (<b data-quote-tax-rate>7</b> %)</span><strong data-quote-tax>0,00 €</strong></div><div class="quote-summary-total"><span>Total</span><strong data-quote-total>0,00 €</strong></div></div>';
+    const lines = '<div class="quote-line-list" data-quote-line-list>' + (items || []).map(quoteLineMarkup).join('') + '</div>';
+    const add = '<button type="button" class="btn btn-sm" data-action="add-quote-line">Añadir partida</button>';
+    if (!includeCatalog) {
+      return '<section class="quote-editor"><div class="card-head"><h3>Desglose de la factura</h3>' + add + '</div>' + lines + summary + quoteProfitSummaryMarkup() + '<p class="modal-note">Los costes internos y el margen son privados.</p></section>';
+    }
+    return '<section class="quote-editor" aria-labelledby="quote-items-heading">' +
+      '<div class="card-head"><div><h3 id="quote-items-heading">2. Partidas</h3><p>Indica qué vas a cobrar, cuántas unidades y a qué precio.</p></div></div>' +
+      '<details class="quote-options"><summary>Usar catálogo o generar un presupuesto solar</summary>' + quoteCatalogMarkup(workId) +
+      '<p class="modal-note">Revisa las cantidades y los precios sugeridos. Si usas un kit llave en mano, evita volver a añadir los trabajos que incluye.</p></details>' +
+      lines + '<div class="quote-add-row">' + add + '</div>' +
+      '<h3>3. Revisar el total</h3>' + summary +
+      '<details class="quote-options"><summary>Ver margen y costes internos</summary>' + quoteProfitSummaryMarkup() + '</details></section>';
   }
+
+  function quoteFormMarkup(item) {
+    const fields = FIELDS.quote;
+    const basic = ['clientId', 'title', 'workId'].map(name => fields.find(field => field[0] === name));
+    const options = fields.filter(field => !basic.includes(field));
+    return '<section aria-labelledby="quote-client-heading"><h3 id="quote-client-heading">1. Cliente y trabajo</h3>' +
+      formFieldsMarkup('quote', item, basic) + '</section>' +
+      '<details class="quote-options"><summary>Fecha, IGIC, condiciones y notas</summary>' +
+      formFieldsMarkup('quote', item, options) + '</details>' +
+      quoteEditorMarkup(item.items, true, item.workId);
+  }
+
   function quotePowerForWork(workId) {
     const work = data.works.find(row => row.id === workId);
     const study = work && work.solarStudy || {};
@@ -3271,6 +3295,8 @@ notify pgrst, 'reload schema';`;
     if (baseLabel) baseLabel.textContent = money(base);
     if (taxLabel) taxLabel.textContent = money(tax);
     if (totalLabel) totalLabel.textContent = money(base + tax);
+    const stickyTotal = $('[data-quote-footer-total]', form);
+    if (stickyTotal) stickyTotal.textContent = money(base + tax);
     if (rateLabel) rateLabel.textContent = String(rate).replace('.', ',');
     updateQuoteProfitSummary($('[data-quote-profit-summary]', form), quoteProfitStats(profitLines, base));
   }
@@ -3305,13 +3331,19 @@ notify pgrst, 'reload schema';`;
     }
     if (type === 'quote') item.items = quoteItemsForForm(item);
     const hasDetailedLines = type === 'quote' || (type === 'invoice' && Array.isArray(item.items) && item.items.length > 0);
-    const fieldContent = hasDetailedLines
+    const fieldContent = type === 'quote' ? quoteFormMarkup(item) : hasDetailedLines
       ? formFieldsMarkup(type, item, FIELDS[type].filter(s => !['amount', 'notes'].includes(s[0]))) + quoteEditorMarkup(item.items, type === 'quote', item.workId) + formFieldsMarkup(type, item, FIELDS[type].filter(s => s[0] === 'notes'))
       : formFieldsMarkup(type, item, FIELDS[type]);
     const documentFields = type === 'document' ? attachmentForm(item) : '';
     const title = id ? 'Editar ' + TYPE_LABEL[type] : TYPE_TITLE[type];
-    const form = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="form-title"><div class="modal-head"><h2 id="form-title">' + esc(title) + '</h2><button class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><form id="entity-form" data-type="' + type + '" data-id="' + esc(id || '') + '"><div class="modal-body"><p class="modal-note">Los campos marcados son necesarios para guardar el registro.</p>' + documentFields + fieldContent + '</div><div class="modal-foot"><div>' + (id ? '<button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button>' : '') + '</div><div><button type="button" class="btn" data-action="close-modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div></div></form></section></div>';
+    const form = '<div class="modal-backdrop" data-action="backdrop"><section class="modal' + (type === 'quote' ? ' quote-form-modal' : '') + '" role="dialog" aria-modal="true" aria-labelledby="form-title"><div class="modal-head"><h2 id="form-title">' + esc(title) + '</h2><button class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><form id="entity-form" data-type="' + type + '" data-id="' + esc(id || '') + '"><div class="modal-body">' + (type === 'quote' ? '' : '<p class="modal-note">Los campos marcados son necesarios para guardar el registro.</p>') + documentFields + fieldContent + '</div><div class="modal-foot"><div>' + (id ? '<button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button>' : '') + '</div>' + (type === 'quote' ? '<p class="quote-footer-total"><span>Total con impuestos</span><strong data-quote-footer-total>0,00 €</strong></p>' : '') + '<div><button type="button" class="btn" data-action="close-modal">Cancelar</button><button type="submit" class="btn btn-primary">' + (type === 'quote' ? 'Guardar presupuesto' : 'Guardar') + '</button></div></div></form></section></div>';
     $('#modal-root').innerHTML = form;
+    if (type === 'quote') {
+      $('#entity-form').addEventListener('invalid', event => {
+        const options = event.target.closest('details');
+        if (options) options.open = true;
+      }, true);
+    }
     if (type === 'document') {
       const inputs = [$('#document-file'), $('#document-camera')];
       for (const input of inputs) input.addEventListener('change', () => {
