@@ -140,8 +140,21 @@ test('creates a quote from the simplified mobile form and keeps the total visibl
   await form.getByLabel('Descripción', { exact: true }).fill('Montaje');
   await form.getByLabel('Cantidad').fill('2');
   await form.getByLabel('Precio de venta / unidad (€)').fill('100,00');
+  await page.reload();
+  await nav('quotes');
+  await page.locator('[data-action="new"][data-type="quote"]').first().click();
+  await form.getByRole('button', { name: 'Recuperar borrador' }).click();
+  assert.equal(await form.locator('[name="title"]').inputValue(), 'Montaje de prueba');
   assert.match(await form.locator('[data-quote-footer-total]').textContent(), /214,00/);
   await form.getByRole('button', { name: 'Guardar presupuesto' }).click();
   await form.waitFor({ state: 'detached' });
   await page.getByText('Montaje de prueba', { exact: true }).first().waitFor();
+  const detail = page.getByRole('dialog', { name: 'Montaje de prueba' });
+  await detail.getByRole('button', { name: 'Editar', exact: true }).click();
+  await form.getByRole('button', { name: 'Mis partidas' }).click();
+  await form.getByLabel('Cantidad').fill('3');
+  await form.getByRole('button', { name: 'Guardar presupuesto' }).click();
+  await detail.locator('.quote-internal details summary').first().click();
+  assert.match(await detail.locator('.quote-internal details li').first().textContent(), /2 ud.*3 ud/);
+
 });

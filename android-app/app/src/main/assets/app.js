@@ -1829,6 +1829,66 @@ notify pgrst, 'reload schema';`;
     }).join('') + '</div>';
   }
 
+  function quoteReview(item) {
+    const lines = quoteItemsForForm(item);
+    const descriptions = new Set();
+    const issues = [];
+    lines.forEach((line, i) => {
+      const description = String(line.description || '').trim();
+      const name = normalizeSearchText(description);
+      const prefix = 'Partida ' + (i + 1) + (description ? ' · ' + description : '');
+      if (!description || !(num(line.quantity) > 0) || parsedNumber(line.unitPrice) == null) issues.push(prefix + ': faltan datos.');
+      else if (num(line.unitPrice) === 0) issues.push(prefix + ': precio a cero.');
+      if (name && descriptions.has(name)) issues.push(prefix + ': descripción repetida.');
+      if (name) descriptions.add(name);
+    });
+    if (lines.length > 1 && lines.some(line => /llave en mano/i.test(line.description || ''))) {
+      issues.push('Hay un kit llave en mano con otras partidas. Comprueba si sus trabajos ya están incluidos.');
+    }
+    return issues;
+  }
+
+  function confirmQuoteReview(item) {
+    const issues = quoteReview(item);
+    return !issues.length || confirm('Revisa estas partidas antes de continuar:\n\n' + issues.join('\n') + '\n\n¿Continuar con estos importes?');
+  }
+
+  function quoteSnapshot(item) {
+    const snapshot = Object.fromEntries(FIELDS.quote.map(([key]) => [key, item[key]]));
+    return clone({ ...snapshot, amount: item.amount, items: quoteItemsForForm(item) });
+  }
+
+  function quoteRevisionMarkup(quote) {
+    const revisions = Array.isArray(quote.revisions) ? quote.revisions.filter(revision => typeof revision?.at === 'string' && Array.isArray(revision.snapshot?.items)) : [];
+    const current = quoteItemsForForm(quote);
+    return '<section class="context-panel quote-internal"><h3>Revisiones del presupuesto</h3>' + (revisions.length ? revisions.map(revision => {
+      const lines = revision.snapshot.items;
+      const row = line => line ? [line.description, line.quantity + ' ' + line.unit, money(line.unitPrice)].join(' · ') : '—';
+      const differences = Array.from({ length: Math.max(lines.length, current.length) }, (_, i) => [row(lines[i]), row(current[i])])
+        .filter(([before, after]) => before !== after).map(([before, after]) => '<li>' + esc(before) + ' → ' + esc(after) + '</li>').join('');
+      return '<details><summary>' + esc(dateFmt(revision.at.slice(0, 10))) + ' · ' + money(quoteBase(lines)) + ' de base</summary>' +
+        (differences ? '<ul>' + differences + '</ul>' : '<p>Las partidas coinciden con la versión actual.</p>') +
+        '<button class="btn btn-sm" type="button" data-action="quote-restore-revision" data-id="' + esc(quote.id) + '" data-index="' + quote.revisions.indexOf(revision) + '">Revisar para recuperar</button></details>';
+    }).join('') : '<p>Las revisiones se guardan al modificar el presupuesto.</p>') + '</section>';
+  }
+
+  function quoteActualCostMarkup(quote) {
+    if (!quote.workId) return '';
+    const expenses = data.expenses.filter(expense => expense.workId === quote.workId);
+    const base = quoteBase(quoteItemsForForm(quote));
+    const categories = new Map();
+    for (const expense of expenses) {
+      const category = expense.category || 'Otros';
+      categories.set(category, (categories.get(category) || 0) + num(expense.amount));
+    }
+    const actual = [...categories.values()].reduce((sum, amount) => sum + amount, 0);
+    return '<section class="context-panel quote-internal"><h3>Presupuesto y gastos de la obra</h3>' +
+      '<p>Base de este presupuesto: <strong>' + money(base) + '</strong>. Los gastos corresponden a toda la obra vinculada.</p>' +
+      (expenses.length ? '<ul>' + [...categories].map(([label, amount]) => '<li>' + esc(label) + ' · ' + money(amount) + '</li>').join('') +
+      '</ul><p>Gastos registrados: <strong>' + money(actual) + '</strong> · Diferencia sobre la base: <strong>' + money(base - actual) + '</strong></p>' :
+      '<p>Todavía no hay gastos registrados para esta obra.</p>') + '</section>';
+  }
+
   function openQuoteShare(quoteId) {
     const quote = data.quotes.find(row => row.id === quoteId);
     if (!quote) return toast('No se encontró el presupuesto para compartir.', 'bad');
@@ -2899,9 +2959,10 @@ notify pgrst, 'reload schema';`;
     const quoteInvoiceAction = type !== 'quote' ? '' : linkedInvoice
       ? '<button type="button" class="btn btn-primary btn-sm" data-action="detail" data-type="invoice" data-id="' + esc(linkedInvoice.id) + '">Abrir factura</button>'
       : item.status !== 'Rechazada' ? '<button type="button" class="btn btn-primary btn-sm" data-action="quote-to-invoice" data-id="' + esc(id) + '">Crear factura</button>' : '';
-    const extraActions = type === 'lead' && !item.clientId && item.stage !== 'Perdido' ? '<button type="button" class="btn btn-primary btn-sm" data-action="convert-lead" data-id="' + esc(id) + '">Pasar a cliente</button>' : type === 'quote' ? '<button class="btn btn-sm" data-action="print">Imprimir / guardar PDF</button><button type="button" class="btn btn-sm" data-action="share-quote" data-id="' + esc(id) + '">Vista de cliente / compartir</button>' + quoteInvoiceAction : type === 'document' ? documentAction(item) : type === 'invoice' ? '<button type="button" class="btn btn-sm" data-action="invoice-attachment" data-id="' + esc(id) + '">Adjuntar justificante</button><button class="btn btn-sm" data-action="print">Imprimir / guardar PDF</button>' + (outstanding(item) > 0 ? '<button class="btn btn-primary btn-sm" data-action="payment" data-id="' + esc(id) + '">Registrar cobro</button>' : '') : '';
+    const extraActions = type === 'lead' && !item.clientId && item.stage !== 'Perdido' ? '<button type="button" class="btn btn-primary btn-sm" data-action="convert-lead" data-id="' + esc(id) + '">Pasar a cliente</button>' : type === 'quote' ? '<button class="btn btn-sm" data-action="print-quote" data-id="' + esc(id) + '">Imprimir / guardar PDF</button><button type="button" class="btn btn-sm" data-action="share-quote" data-id="' + esc(id) + '">Vista de cliente / compartir</button>' + quoteInvoiceAction : type === 'document' ? documentAction(item) : type === 'invoice' ? '<button type="button" class="btn btn-sm" data-action="invoice-attachment" data-id="' + esc(id) + '">Adjuntar justificante</button><button class="btn btn-sm" data-action="print">Imprimir / guardar PDF</button>' + (outstanding(item) > 0 ? '<button class="btn btn-primary btn-sm" data-action="payment" data-id="' + esc(id) + '">Registrar cobro</button>' : '') : '';
     const breakdown = type === 'quote' ? quoteBreakdown(item) : type === 'invoice' && Array.isArray(item.items) && item.items.length ? quoteBreakdown(item) : '';
     const materialsMarkup = type === 'quote' ? quoteMaterialsMarkup(item) : '';
+    const quoteInternal = type === 'quote' ? quoteRevisionMarkup(item) + quoteActualCostMarkup(item) : '';
     const internalProfit = ['quote', 'invoice'].includes(type) ? quoteProfitSummaryMarkup() : '';
     const processPanel = type === 'lead' ? leadProcessPanel(item) : ['client', 'work'].includes(type) ? clientWorkProcessPanel(type, item, id) : '';
     const solarPanel = type === 'work' ? renderSolarStudyPanel(item, id) : '';
@@ -2925,7 +2986,7 @@ notify pgrst, 'reload schema';`;
     const imagePreview = type === 'document' && /^image\/(jpeg|png|webp)$/.test(item.attachment?.type)
       ? '<img class="document-preview" alt="' + esc(item.attachment.name) + '" src="' + esc(attachmentImageUrl(item.attachment)) + '">' : '';
     const documentHeader = ['quote', 'invoice'].includes(type) ? documentBrandMarkup(type, item) : '';
-    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + contactBar + pinnedNote + temperatures + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + imagePreview + relationships + '</div><div class="modal-foot"><div>' + extraActions + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
+    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + contactBar + pinnedNote + temperatures + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + quoteInternal + imagePreview + relationships + '</div><div class="modal-foot"><div>' + extraActions + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
     $('#modal-root').innerHTML = modal;
     if (internalProfit) updateQuoteProfitSummary($('.quote-profit-summary', $('#modal-root')), quoteProfitStats(item.items, item.amount));
   }
@@ -3071,6 +3132,43 @@ notify pgrst, 'reload schema';`;
       '<h3 id="quote-lines-heading" tabindex="-1">Partidas de este presupuesto</h3>' +
       lines + '<div class="quote-add-row">' + add + '</div>' +
       '<h3>3. Revisar el total</h3>' + summary + quoteProfitSummaryMarkup() + '</section>';
+  }
+
+  function quoteDraftKey(form) {
+    return 'gestion-clientes.quote-draft.' + (form.dataset.id || 'new');
+  }
+
+  function wireQuoteDraft(form, original) {
+    const key = quoteDraftKey(form);
+    const list = $('[data-quote-line-list]', form);
+    const snapshot = () => ({
+      base: original?.updatedAt || '',
+      fields: Object.fromEntries(new FormData(form)),
+      lines: Array.from(list.children, row => Object.fromEntries(
+        $$('[data-quote-field]', row).map(input => [input.dataset.quoteField, input.value])))
+    });
+    let draft;
+    try { draft = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { /* Storage is optional. */ }
+    if (draft && Array.isArray(draft.lines) && draft.fields && draft.base === (original?.updatedAt || '')) {
+      const notice = document.createElement('div');
+      notice.className = 'context-panel';
+      notice.innerHTML = '<p>Hay un borrador guardado en este dispositivo.</p><button type="button" class="btn btn-sm">Recuperar borrador</button>';
+      $('.modal-body', form).prepend(notice);
+      $('button', notice).addEventListener('click', () => {
+        for (const [name, value] of Object.entries(draft.fields)) {
+          const input = form.elements.namedItem(name);
+          if (input) input.value = value;
+        }
+        list.innerHTML = draft.lines.map(quoteLineMarkup).join('');
+        updateQuoteTotals(form);
+        notice.remove();
+      });
+    }
+    const save = () => {
+      try { localStorage.setItem(key, JSON.stringify(snapshot())); } catch (_) { /* Editing still works. */ }
+    };
+    form.addEventListener('input', event => { if (event.target.name || event.target.dataset.quoteField) save(); });
+    new MutationObserver(save).observe(list, { childList: true });
   }
 
   function quoteFormMarkup(item) {
@@ -3379,6 +3477,7 @@ notify pgrst, 'reload schema';`;
       if (catalogGroup) catalogGroup.value = 'todas';
       if (catalogSearch) catalogSearch.value = '';
       renderQuoteCatalog(quoteForm);
+      wireQuoteDraft(quoteForm, old);
     }
     const first = $('#entity-form input, #entity-form select, #entity-form textarea');
     if (first) setTimeout(() => first.focus(), 40);
@@ -3798,11 +3897,21 @@ notify pgrst, 'reload schema';`;
           if (!sameLinkedValue('budget', previousRecord.budget, data.works[index].budget)) data.works[index].budgetSourceQuoteId = '';
           linkedDataUpdated = syncWorkRelatedData(data.works[index], previousRecord, time) || linkedDataUpdated;
         }
-        if (type === 'quote') linkedDataUpdated = syncQuoteRelatedData(data.quotes[index], previousRecord, time) || linkedDataUpdated;
+        if (type === 'quote') {
+          const current = data.quotes[index];
+          const previous = quoteSnapshot(previousRecord);
+          if (JSON.stringify(previous) !== JSON.stringify(quoteSnapshot(current))) {
+            current.revisions = [{ at: time, snapshot: previous }, ...(Array.isArray(previousRecord.revisions) ? previousRecord.revisions : [])].slice(0, 20);
+          }
+          linkedDataUpdated = syncQuoteRelatedData(current, previousRecord, time) || linkedDataUpdated;
+        }
       }
       else data[collection].unshift(Object.assign({ id: savedId, createdAt: time, updatedAt: time }, values));
     })) return;
     $('#modal-root').innerHTML = '';
+    if (type === 'quote') {
+      try { localStorage.removeItem(quoteDraftKey(form)); } catch (_) { /* Optional draft storage. */ }
+    }
     const destination = { lead: 'leads', client: 'clients', work: 'works', task: 'tasks', quote: 'quotes', invoice: 'finance', expense: 'finance', event: 'agenda', document: 'documents', team: 'settings', payment: 'finance' }[type] || view;
     if (type === 'team') settingsTab = 'equipo';
     setView(destination);
@@ -4455,7 +4564,20 @@ notify pgrst, 'reload schema';`;
     if (action === 'sync-lead-location') { syncLeadLocationNow(target.dataset.id); return; }
     if (action === 'solar-config') { openSolarConfig(target.dataset.id); return; }
     if (action === 'solar-download') { downloadSolarResult(target.dataset.id); return; }
-    if (action === 'share-quote') { openQuoteShare(target.dataset.id); return; }
+    if (action === 'share-quote' || action === 'print-quote') {
+      const quote = data.quotes.find(item => item.id === target.dataset.id);
+      if (quote && confirmQuoteReview(quote)) {
+        if (action === 'print-quote') printPage();
+        else openQuoteShare(quote.id);
+      }
+      return;
+    }
+    if (action === 'quote-restore-revision') {
+      const quote = data.quotes.find(item => item.id === target.dataset.id);
+      const revision = quote?.revisions?.[Number(target.dataset.index)];
+      if (revision?.snapshot?.items) openForm('quote', quote.id, revision.snapshot);
+      return;
+    }
     if (action === 'create-quote-link') { createQuoteShare(); return; }
     if (action === 'revoke-quote-link') { revokeQuoteShare(target.dataset.quoteId, target.dataset.id); return; }
     if (action === 'copy-quote-link') { copyQuoteLink(); return; }

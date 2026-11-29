@@ -883,3 +883,8 @@ html[data-theme="light"]{--hot:#aa341e;--sun:#825000;--sea:#096b61}
 .quote-source-links a { display: inline-flex; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
 html[data-theme="light"] .quote-source-links a { color: var(--text); }
 .quote-form-modal #quote-lines-heading { margin-top: 18px; }
+
+.quote-internal { margin-block: 12px; }
+.quote-internal summary { cursor: pointer; padding-block: 7px; }
+.quote-internal li { overflow-wrap: anywhere; }
+@media print { .quote-internal { display: none !important; } }
