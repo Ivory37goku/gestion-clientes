@@ -872,3 +872,14 @@ html[data-theme="light"]{--hot:#aa341e;--sun:#825000;--sea:#096b61}
   .quote-form-modal .quote-footer-total { order: -1; width: 100%; display: flex; align-items: baseline; gap: 8px; }
   .quote-form-modal .quote-add-row .btn { width: 100%; }
 }
+
+.quote-section-actions, .quote-source-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.quote-section-actions { margin-bottom: 14px; }
+.quote-section-actions .btn, .quote-source-links a { min-height: 42px; }
+.quote-form-modal [tabindex="-1"] { scroll-margin-top: 64px; }
+.quote-form-modal .quote-catalog-footer { padding-top: 12px; border-top: 1px solid var(--line); font-size: .85rem; }
+.quote-catalog-footer h4 { color: var(--text); margin: 0; font-size: .95rem; }
+.quote-catalog-footer p { margin: 6px 0; }
+.quote-source-links a { display: inline-flex; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
+html[data-theme="light"] .quote-source-links a { color: var(--text); }
+.quote-form-modal #quote-lines-heading { margin-top: 18px; }

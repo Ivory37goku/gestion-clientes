@@ -124,10 +124,19 @@ test('creates a quote from the simplified mobile form and keeps the total visibl
   await form.getByRole('heading', { name: '1. Cliente y trabajo' }).waitFor();
   await form.locator('[name="clientId"]').selectOption(await form.locator('[name="clientId"] option').filter({ hasText: 'Ana Pérez' }).getAttribute('value'));
   await form.locator('[name="title"]').fill('Montaje de prueba');
-  assert.equal(await form.locator('[data-catalog-search]').isVisible(), false);
-  await form.getByText('Usar catálogo o generar un presupuesto solar').click();
   assert.equal(await form.locator('[data-catalog-search]').isVisible(), true);
-  await form.getByText('Usar catálogo o generar un presupuesto solar').click();
+  await form.getByRole('button', { name: 'Referencias de precios' }).click();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'quote-reference-heading');
+  for (const source of ['PREOC', 'CYPE', 'CIEC Canarias 2026']) {
+    assert.match(await form.getByRole('link', { name: source, exact: true }).getAttribute('href'), /^https:\/\//);
+  }
+  await form.getByRole('button', { name: 'Desglose solar', exact: true }).click();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'quote-solar-heading');
+  await form.getByRole('button', { name: 'Catálogo', exact: true }).click();
+  await form.locator('[data-action="add-catalog-quote-line"]').first().click();
+  assert.ok(await form.getByLabel('Descripción', { exact: true }).inputValue());
+  assert.ok(await form.locator('[data-quote-field="priceReference"]').inputValue());
+  await form.getByRole('button', { name: 'Mis partidas' }).click();
   await form.getByLabel('Descripción', { exact: true }).fill('Montaje');
   await form.getByLabel('Cantidad').fill('2');
   await form.getByLabel('Precio de venta / unidad (€)').fill('100,00');
