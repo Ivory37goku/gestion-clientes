@@ -2,12 +2,64 @@ name: Publicar instaladores finales
 
 on:
   push:
-    tags: ['v1.0.34']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
 
 jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Preparar y verificar el APK de producción
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$(node -p 'require("./package.json").version')" == "$version" ]]
+          apk="downloads/gestion-clientes-$version-android.apk"
+          sdkmanager 'build-tools;37.0.0'
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          if [[ ! -s "$apk" ]]; then
+            if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" ]]; then
+              echo "::error::Incluye el APK firmado o configura ANDROID_KEYSTORE_BASE64 y ANDROID_KEYSTORE_PASSWORD."
+              exit 1
+            fi
+            signing_dir=$(mktemp -d)
+            trap 'rm -rf "$signing_dir"' EXIT
+            umask 077
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$signing_dir/release.p12"
+            unset ANDROID_KEYSTORE_BASE64
+            sdkmanager 'platforms;android-37.0'
+            (cd android-app && env -u ANDROID_KEYSTORE_PASSWORD bash ./gradlew --no-daemon assembleRelease)
+            mkdir -p downloads
+            "$tools/apksigner" sign --ks "$signing_dir/release.p12" --ks-key-alias release --ks-pass env:ANDROID_KEYSTORE_PASSWORD --out "$apk" android-app/app/build/outputs/apk/release/app-release-unsigned.apk
+          fi
+          certs=$("$tools/apksigner" verify --print-certs "$apk")
+          grep -Fq 'certificate SHA-256 digest: 52ce0fa3c111d4bee272a96b1aee3d77b913f20d99e680507e5cc4593356f11b' <<< "$certs"
+          badging=$("$tools/aapt" dump badging "$apk")
+          grep -Fq "package: name='com.ivory37.gestionclientes'" <<< "$badging"
+          grep -Fq "versionName='$version'" <<< "$badging"
+          if grep -q '^application-debuggable' <<< "$badging"; then exit 1; fi
+          mkdir -p verified-apk
+          cp "$apk" verified-apk/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: verified-apk/*.apk
+          if-no-files-found: error
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 25
@@ -46,15 +98,15 @@ jobs:
           if ($uninstaller.Count -ne 1) { throw "No se encontró el desinstalador" }
           $uninstall = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList "/S" -Wait -PassThru
           if ($uninstall.ExitCode -ne 0 -or (Test-Path $appPath)) { throw "No se completó la desinstalación" }
-          Copy-Item $installer[0].FullName "${{ runner.temp }}/gestion-clientes-1.0.34-windows.exe"
+          Copy-Item $installer[0].FullName "${{ runner.temp }}/gestion-clientes-${{ github.ref_name }}-windows.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
-          path: ${{ runner.temp }}/gestion-clientes-1.0.34-windows.exe
+          path: ${{ runner.temp }}/gestion-clientes-${{ github.ref_name }}-windows.exe
           if-no-files-found: error
 
   publish:
-    needs: windows
+    needs: [android, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -67,13 +119,20 @@ jobs:
         with:
           name: windows-release
           path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-release
+          path: android-assets
       - name: Publicar EXE y APK
         run: |
-          apk="downloads/gestion-clientes-1.0.34-android.apk"
-          exe="release-assets/gestion-clientes-1.0.34-windows.exe"
+          version="${GITHUB_REF_NAME#v}"
+          apk="android-assets/gestion-clientes-$version-android.apk"
+          exe="release-assets/gestion-clientes-$GITHUB_REF_NAME-windows.exe"
           test -s "$apk" && test -s "$exe"
-          gh release create "$GITHUB_REF_NAME" "$exe" "$apk" --verify-tag --latest --title "Gestión Clientes 1.0.34" --notes-file - <<'NOTES'
-          Versión completa basada en 1.0.33. Incluye el instalador Windows verificado y el APK Android de producción.
-
-          El APK usa un certificado nuevo. Si Android rechaza instalarlo encima de tu copia anterior, exporta y comprueba tu copia de seguridad antes de desinstalar. Después, instala el APK y restaura los datos.
-          NOTES
+          final="release-assets/gestion-clientes-$version-windows.exe"
+          mv "$exe" "$final"
+          if gh release view "$GITHUB_REF_NAME" --json url > /dev/null 2>&1; then
+            echo "La versión ya está publicada."
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" "$final" "$apk" --verify-tag --title "Gestión Clientes $version" --generate-notes
