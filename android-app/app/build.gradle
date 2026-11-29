@@ -19,7 +19,21 @@ tasks.named('preBuild').configure {
     dependsOn tasks.named('syncWebAssets')
 }
 
+def releaseKeystore = providers.environmentVariable('ANDROID_KEYSTORE_FILE')
+def releasePassword = providers.environmentVariable('ANDROID_KEYSTORE_PASSWORD')
+
 android {
+    signingConfigs {
+        if (releaseKeystore.isPresent()) {
+            release {
+                storeFile file(releaseKeystore.get())
+                storeType 'PKCS12'
+                storePassword releasePassword.get()
+                keyAlias 'gestion-clientes'
+                keyPassword releasePassword.get()
+            }
+        }
+    }
     namespace 'com.ivory37.gestionclientes'
     compileSdk 37
 
@@ -29,6 +43,14 @@ android {
         targetSdk 34
         versionCode 34
         versionName '1.0.34'
+    }
+
+    buildTypes {
+        release {
+            if (releaseKeystore.isPresent()) {
+                signingConfig signingConfigs.release
+            }
+        }
     }
 }
 
