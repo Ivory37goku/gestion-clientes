@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1015">
+  <link rel="icon" href="./brand-icon.svg">
+  <title>Descargar Gestión Clientes para Android</title>
+  <style>
+    * { box-sizing: border-box; }
+    html { color-scheme: dark; }
+    body { min-height: 100vh; margin: 0; padding: 20px; display: grid; place-items: center; background: #0b1015; color: #eef4f6; font: 1rem/1.5 system-ui, sans-serif; }
+    main { width: min(100%, 440px); background: #111a21; border: 1px solid #253640; border-radius: 18px; padding: clamp(18px, 5vw, 32px); }
+    h1 { line-height: 1.12; }
+    a { display: inline-flex; align-items: center; min-height: 46px; color: #b1db60; font-weight: 700; }
+    .download { display: flex; justify-content: center; padding: 10px; border-radius: 10px; background: #a6d94a; color: #0b1015; text-decoration: none; }
+    a:focus-visible { outline: 2px solid #f0b756; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Gestión Clientes para Android</h1>
+    <p id="version">Descarga el APK desde la publicación oficial.</p>
+    <a id="download" class="download" href="https://github.com/Ivory37goku/gestion-clientes/releases/latest">Ver última publicación</a>
+    <p>Si el lector QR abre su propio visor, usa la opción «Abrir en el navegador» y pulsa Descargar APK.</p>
+    <a id="release" href="https://github.com/Ivory37goku/gestion-clientes/releases">Ver versiones en GitHub</a>
+  </main>
+  <script>
+    'use strict';
+    const version = new URLSearchParams(location.search).get('v');
+    if (/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version || '')) {
+      const releases = 'https://github.com/Ivory37goku/gestion-clientes/releases';
+      const download = document.querySelector('#download');
+      download.textContent = 'Descargar APK';
+      download.href = releases + '/download/v' + version + '/gestion-clientes-' + version + '-android.apk';
+      document.querySelector('#version').textContent = 'Versión ' + version;
+      document.querySelector('#release').href = releases + '/tag/v' + version;
+    }
+  </script>
+</body>
+</html>
