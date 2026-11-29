@@ -36,3 +36,32 @@ test('opens mobile navigation and reaches the agenda', async (t) => {
   await page.locator('button.nav-item[data-view="agenda"]').click();
   await page.getByRole('heading', { name: 'Agenda', exact: true }).waitFor();
 });
+
+test('shows a due lead in Modo llamadas and opens a prefilled contact form', async (t) => {
+  const { page, url } = await openApp(t);
+  await page.goto(url);
+  await page.locator('button.nav-item[data-view="leads"]').click();
+  await page.locator('[data-action="new"][data-type="lead"]').first().click();
+  const form = page.locator('#entity-form');
+  await form.getByLabel('Nombre de contacto').fill('María Solar');
+  await form.getByLabel('Teléfono').fill('600123456');
+  await form.getByLabel('Idioma de contacto').selectOption('de');
+  await form.getByLabel('Nota fijada').fill('Contactar por la tarde');
+  await form.getByLabel('Próximo seguimiento').fill('2026-01-01');
+  await form.locator('button[type="submit"]').click();
+  await form.waitFor({state:'detached'});
+  const detail = page.getByRole('dialog', {name:'María Solar'});
+  await detail.getByRole('button', {name:'Caliente'}).click();
+  assert.equal(await detail.getByRole('button', {name:'Caliente'}).getAttribute('aria-pressed'), 'true');
+  await detail.getByRole('button', {name:'Cerrar'}).click();
+  await page.locator('button.nav-item[data-view="myday"]').click();
+  await page.getByRole('heading', {name:'Modo llamadas'}).waitFor();
+  await page.getByRole('heading', {name:'María Solar'}).waitFor();
+  await page.getByText('Contactar por la tarde', {exact:false}).first().waitFor();
+  const whatsapp = page.getByRole('link', {name:'WhatsApp',exact:true});
+  assert.match(await whatsapp.getAttribute('href'), /^https:\/\/wa\.me\/34600123456/);
+  await whatsapp.evaluate(link => link.addEventListener('click', event => event.preventDefault(), {once:true}));
+  await whatsapp.click();
+  await page.getByRole('heading', {name:'Registrar contacto'}).waitFor();
+  assert.equal(await page.locator('#activity-kind').inputValue(), 'WhatsApp');
+});

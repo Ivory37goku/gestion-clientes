@@ -508,11 +508,14 @@ notify pgrst, 'reload schema';`;
         : type === 'task' ? [relation, item.status, item.due ? dateFmt(item.due) : ''].filter(Boolean).join(' · ')
         : type === 'quote' || type === 'invoice' ? [relation, item.status, item.number].filter(Boolean).join(' · ')
         : [relation, item.kind].filter(Boolean).join(' · ');
+      const history = ['lead', 'client', 'work'].includes(type) ? activitiesFor(type, item) : [];
+      const conversation = history.find(activity => normalizeSearchText(activity.summary).includes(q));
       const haystack = normalizeSearchText(JSON.stringify(item) + ' ' + relation);
-      if (!haystack.includes(q)) return null;
+
+      if (!haystack.includes(q) && !conversation) return null;
       const titleMatch = normalizeSearchText(title);
       const rank = titleMatch === q ? 0 : titleMatch.startsWith(q) ? 1 : titleMatch.includes(q) ? 2 : 3;
-      return { type, label, item, title, detail, rank };
+      return { type, label, item, title, detail: conversation ? String(conversation.summary).slice(0, 130) : detail, rank };
     })).filter(Boolean).sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title, 'es')).slice(0, 7);
   }
   function renderGlobalSearch(query) {
@@ -521,7 +524,7 @@ notify pgrst, 'reload schema';`;
     if (!input || !results) return;
     const value = String(query || '').trim();
     if (!value) {
-      results.innerHTML = '<div class="global-search-empty">Escribe un nombre, teléfono o número para buscar.</div>';
+      results.innerHTML = '<div class="global-search-empty">Busca un nombre, teléfono o palabra de una conversación.</div>';
       results.hidden = false;
       input.setAttribute('aria-expanded', 'true');
       return;
@@ -1152,6 +1155,33 @@ notify pgrst, 'reload schema';`;
     return card('Actividad reciente', content, 'Últimos registros actualizados', '<button class="text-link" data-view="reports">Ver informes →</button>');
   }
 
+  let callQueueIndex = 0;
+
+  function renderCallQueue(leads) {
+    if (!leads.length) return card('Modo llamadas', '<p class="muted">Sin seguimientos programados para esta fecha.</p>');
+    callQueueIndex = Math.max(0, Math.min(callQueueIndex, leads.length - 1));
+    const lead = leads[callQueueIndex];
+    const latest = activitiesFor('lead', lead).find(activity => activity.kind !== 'Nota');
+    const who = lead.name || lead.company || 'Lead';
+    const digits = phoneDigits(lead.phone);
+    const phone = digits.length >= 10 && digits.length <= 15 ? '+' + digits : '';
+    const contactAction = (kind, link) => '<a class="btn btn-sm" href="' + esc(link) + '"' +
+      (kind === 'WhatsApp' ? ' target="_blank" rel="noopener"' : '') +
+      ' data-action="queue-contact" data-id="' + esc(lead.id) + '" data-kind="' + kind + '">' + kind + '</a>';
+    const buttons = phone ? contactAction('Llamar', 'tel:' + phone) + (whatsappUrl(phone, '') ? contactAction('WhatsApp', whatsappUrl(phone, '')) : '') : '';
+    const navigation = '<div class="view-switch" aria-label="Seleccionar contacto"><button type="button" data-action="queue-step" data-delta="-1"' +
+      (callQueueIndex === 0 ? ' disabled' : '') + '>Anterior</button><button type="button" data-action="queue-step" data-delta="1"' +
+      (callQueueIndex === leads.length - 1 ? ' disabled' : '') + '>Siguiente</button></div>';
+    return card('Modo llamadas', '<div class="context-panel"><div class="context-panel-head"><div><h3>' + esc(who) + '</h3><p>' +
+      esc([lead.stage, lead.temperature, money(lead.value)].filter(Boolean).join(' · ')) + '</p></div>' +
+      navigation + '</div><p>' + (latest ? 'Último contacto el ' + esc(dateFmt(latest.date)) + ' · ' + esc(latest.kind) : 'Sin contactos registrados') +
+      '</p>' + (latest?.summary ? '<p>' + esc(latest.summary) + '</p>' : '') +
+      (lead.contactHours ? '<p>Horario preferido · ' + esc(lead.contactHours) + '</p>' : '') +
+      (lead.pinnedNote ? '<p><strong>Nota fijada</strong> · ' + esc(lead.pinnedNote) + '</p>' : '') +
+      '<div class="quick-actions">' + buttons + '<button type="button" class="btn btn-sm" data-action="detail" data-type="lead" data-id="' +
+      esc(lead.id) + '">Abrir ficha</button></div></div>', (callQueueIndex + 1) + ' de ' + leads.length);
+  }
+
   function renderMyDay() {
     const day = myDayDate || today;
     const dayEnd = dateKey(new Date(new Date(day + 'T12:00:00').getTime() + 7 * 86400000));
@@ -1167,7 +1197,7 @@ notify pgrst, 'reload schema';`;
     const upcomingContent = upcoming.length ? '<div class="list">' + upcoming.map(t => row(t.title, workName(t.workId) || selected(data.clients, t.clientId) || 'Sin obra asignada', t.status, '<span class="row-date">' + esc(dateFmt(t.due)) + '</span>', '', t.id, 'task')).join('') + '</div>' : '<div class="activity-empty"><strong>Sin tareas para los próximos siete días</strong><p>Cuando añadas fechas límite, las verás aquí.</p></div>';
     const dayTitle = new Date(day + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const dateControls = '<div class="day-date-controls"><button class="btn btn-sm" data-action="myday-shift" data-delta="-1" aria-label="Día anterior">←</button><button class="btn btn-sm" data-action="myday-today">Hoy</button><strong>' + esc(dayTitle) + '</strong><button class="btn btn-sm" data-action="myday-shift" data-delta="1" aria-label="Día siguiente">→</button></div>';
-    return header('ORGANIZACIÓN PERSONAL', 'Mi día', 'Consulta lo urgente, planifica la semana y cambia de fecha para preparar el trabajo.', newBtn('task', 'Nueva tarea')) + dateControls +
+    return header('ORGANIZACIÓN PERSONAL', 'Mi día', 'Consulta lo urgente, planifica la semana y cambia de fecha para preparar el trabajo.', newBtn('task', 'Nueva tarea')) + dateControls + renderCallQueue(leads) +
       '<div class="kpis">' + kpi('Asuntos pendientes', items.length, tasks.filter(t => t.due < day).length + ' tareas vencidas a esta fecha', '◉') + kpi('Citas', events.length, 'para el día seleccionado', '◷') + kpi('Seguimientos', leads.length, 'oportunidades pendientes', '✳') + kpi('Tareas próximos 7 días', upcoming.length, 'desde la fecha elegida', '☷') + '</div>' +
       '<div class="grid-2 day-grid">' + card('Pendientes · ' + dateFmt(day, { weekday: 'long', day: 'numeric', month: 'long' }), todayContent, items.length ? 'Ordenado por fecha y hora' : 'Sin pendientes') + card('Próximos siete días', upcomingContent, 'Planifica con margen', '<button class="text-link" data-view="agenda">Abrir agenda →</button>') + '</div>';
   }
@@ -1306,7 +1336,7 @@ notify pgrst, 'reload schema';`;
     if (filterValue !== 'all') items = items.filter(x => [x.stage, x.status, x.priority, x.kind].includes(filterValue));
     if (islandFilter !== 'all' && ['leads', 'clients', 'works'].includes(key)) items = items.filter(x => (x.island || (key === 'works' ? (data.clients.find(client => client.id === x.clientId) || {}).island : '')) === islandFilter);
     if (key === 'tasks') items.sort((a, b) => Number(!isTaskOpen(a)) - Number(!isTaskOpen(b)) || (a.due || '9999').localeCompare(b.due || '9999'));
-    else items.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    else items.sort((a, b) => (key === 'clients' ? Number(b.pinned === 'Importante') - Number(a.pinned === 'Importante') : 0) || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     const toolbar = '<div class="toolbar"><div class="search"><input id="search-input" type="search" value="' + esc(searchText) + '" placeholder="Buscar ' + esc(cfg.title.toLowerCase()) + '..." aria-label="Buscar ' + esc(cfg.title.toLowerCase()) + '"></div>' + (cfg.fields ? '<select id="filter-select" aria-label="Filtrar por estado"><option value="all">Todos los estados</option>' + STATUS[cfg.filter].map(s => '<option value="' + esc(s) + '"' + (filterValue === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + (key === 'tasks' ? '<option value="Alta"' + (filterValue === 'Alta' ? ' selected' : '') + '>Alta</option><option value="Media"' + (filterValue === 'Media' ? ' selected' : '') + '>Media</option><option value="Baja"' + (filterValue === 'Baja' ? ' selected' : '') + '>Baja</option>' : '') + '</select>' : '') + (['leads', 'clients', 'works'].includes(key) ? '<select id="island-filter" aria-label="Filtrar por isla">' + islandOptions(islandFilter) + '</select>' : '') + '<span class="muted small">' + items.length + (items.length === 1 ? ' registro' : ' registros') + '</span></div>';
     const hasBoard = ['leads', 'works', 'tasks'].includes(key);
     const boardDescription = key === 'leads' ? 'Arrastra cada oportunidad a otra fase; en móvil, usa el asa ⠿. También puedes elegir «Mover a». Abre la ficha para contactar o convertirla en cliente.' : key === 'tasks' ? 'Arrastra las tareas para cambiar su estado; en móvil, usa el asa ⠿. También puedes elegir «Mover a».' : 'Arrastra las obras a la fase siguiente; en móvil, usa el asa ⠿. También puedes elegir «Mover a» para actualizar su estado.';
@@ -1322,7 +1352,7 @@ notify pgrst, 'reload schema';`;
         : x.stage !== 'Perdido' ? '<button type="button" class="btn btn-sm btn-primary" data-action="convert-lead" data-id="' + esc(x.id) + '">Pasar a cliente →</button>' : '<button type="button" class="btn btn-sm" data-action="detail" data-type="lead" data-id="' + esc(x.id) + '">Ver oportunidad →</button>';
       return '<div class="row-item list-flow-row"><div class="row-main" data-action="detail" data-type="lead" data-id="' + esc(x.id) + '"><div class="row-title">' + esc(x.name || x.company) + badge(x.stage) + '</div><div class="row-sub">' + esc((x.company && x.name ? x.company + ' · ' : '') + (x.island ? x.island + ' · ' : '') + (x.source || 'Origen sin indicar') + (x.nextDate ? ' · próximo paso ' + dateFmt(x.nextDate) : ' · sin seguimiento')) + '</div></div><div class="row-end"><div class="row-value-block"><div class="row-amount">' + esc(money(x.value)) + '</div><div class="row-date">' + esc(x.owner ? teamName(x.owner) : 'Valor estimado') + '</div></div>' + nextAction + '</div></div>';
     }
-    if (key === 'clients') return '<div class="row-item list-flow-row"><div class="row-main" data-action="detail" data-type="client" data-id="' + esc(x.id) + '"><div class="row-title">' + esc(x.company || x.name) + '</div><div class="row-sub">' + esc([x.name && x.company ? x.name : '', x.island, x.email, x.phone, data.works.filter(w => w.clientId === x.id).length + ' obras'].filter(Boolean).join(' · ')) + '</div></div><div class="row-end"><span class="row-date">' + esc(x.city || '') + '</span><button type="button" class="btn btn-sm" data-action="quick-new" data-type="work" data-client-id="' + esc(x.id) + '">＋ Crear obra</button></div></div>';
+    if (key === 'clients') return '<div class="row-item list-flow-row"><div class="row-main" data-action="detail" data-type="client" data-id="' + esc(x.id) + '"><div class="row-title">' + (x.pinned === 'Importante' ? '<span aria-label="Cliente importante">★ </span>' : '') + esc(x.company || x.name) + '</div><div class="row-sub">' + esc([x.name && x.company ? x.name : '', x.island, x.email, x.phone, data.works.filter(w => w.clientId === x.id).length + ' obras'].filter(Boolean).join(' · ')) + '</div></div><div class="row-end"><span class="row-date">' + esc(x.city || '') + '</span><button type="button" class="btn btn-sm" data-action="quick-new" data-type="work" data-client-id="' + esc(x.id) + '">＋ Crear obra</button></div></div>';
     if (key === 'works') return '<div class="row-item list-flow-row"><div class="row-main" data-action="detail" data-type="work" data-id="' + esc(x.id) + '"><div class="row-title">' + esc(x.name) + badge(x.status) + '</div><div class="row-sub">' + esc(selected(data.clients, x.clientId) + (x.island ? ' · ' + x.island : '') + (x.address ? ' · ' + x.address : '') + (x.end ? ' · entrega ' + dateFmt(x.end) : '')) + '</div><div class="progress" style="margin-top:8px"><i style="width:' + Math.min(100, Math.max(0, num(x.progress))) + '%"></i></div></div><div class="row-end"><div class="row-value-block"><div class="row-amount">' + esc(money(x.budget)) + '</div><div class="row-date">' + esc(Math.round(num(x.progress)) + '% completado') + '</div></div><div class="row-quick-actions"><button type="button" class="btn btn-sm" data-action="quick-new" data-type="task" data-client-id="' + esc(x.clientId || '') + '" data-work-id="' + esc(x.id) + '">＋ Tarea</button><button type="button" class="btn btn-sm" data-action="quick-new" data-type="quote" data-client-id="' + esc(x.clientId || '') + '" data-work-id="' + esc(x.id) + '">Presupuesto</button>' + workQuickActions(x) + '</div></div></div>';
     if (key === 'tasks') {
       const completed = !isTaskOpen(x);
@@ -2317,13 +2347,13 @@ notify pgrst, 'reload schema';`;
     return '<section class="activity-panel"><div class="activity-panel-head"><div><p class="eyebrow">SEGUIMIENTO COMERCIAL</p><h3>Historial de contactos</h3><p>Un registro compartido de lo hablado y el siguiente paso.</p></div><button type="button" class="btn btn-primary btn-sm" data-action="new-activity" data-type="' + esc(context.type) + '" data-id="' + esc(context.id) + '">＋ Registrar contacto</button></div><div class="activity-list">' + rows + '</div></section>';
   }
 
-  function openActivityForm(type, contextId, activityId, whatsappMessage) {
+  function openActivityForm(type, contextId, activityId, whatsappMessage, channel) {
     const found = activityId ? findActivity(activityId) : null;
     const existing = found && found.activity;
     const record = existing ? null : (type === 'lead' ? data.leads.find(row => row.id === contextId) : type === 'client' ? data.clients.find(row => row.id === contextId) : data.works.find(row => row.id === contextId));
     const context = existing ? { type: existing.contextType || type || 'lead', id: existing.contextId || contextId || '', leadId: existing.leadId || '', clientId: existing.clientId || '', workId: existing.workId || '', ownerType: found.ownerType, ownerId: found.ownerId } : record ? activityContext(type, record) : null;
     if (!context) return;
-    const item = existing || { kind: whatsappMessage ? 'WhatsApp' : 'Llamada', date: today, time: '', summary: (whatsappMessage || '').slice(0, 1200), nextDate: '' };
+    const item = existing || { kind: channel || (whatsappMessage ? 'WhatsApp' : 'Llamada'), date: today, time: '', summary: (whatsappMessage || '').slice(0, 1200), nextDate: '' };
     const select = ACTIVITY_TYPES.map(kind => '<option value="' + esc(kind) + '"' + (kind === item.kind ? ' selected' : '') + '>' + esc(kind) + '</option>').join('');
     const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal activity-modal" role="dialog" aria-modal="true" aria-labelledby="activity-title"><div class="modal-head"><h2 id="activity-title">' + (existing ? 'Editar contacto' : 'Registrar contacto') + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><form id="activity-form" data-id="' + esc(existing ? existing.id : '') + '" data-context-type="' + esc(context.type) + '" data-context-id="' + esc(context.id) + '" data-lead-id="' + esc(context.leadId) + '" data-client-id="' + esc(context.clientId) + '" data-work-id="' + esc(context.workId) + '" data-owner-type="' + esc(context.ownerType) + '" data-owner-id="' + esc(context.ownerId) + '"><div class="modal-body"><p class="modal-note">' + (whatsappMessage ? 'Usa este registro después de pulsar Enviar en WhatsApp. Puedes ajustar el texto para que coincida con lo que enviaste.' : 'Este contacto quedará guardado en el historial de la ficha y sincronizado con tus dispositivos.') + '</p><div class="fields"><div class="field"><label for="activity-kind">Tipo de contacto</label><select id="activity-kind" name="kind" required>' + select + '</select></div><div class="field"><label for="activity-date">Fecha</label><input id="activity-date" name="date" type="date" value="' + esc(item.date || today) + '" required></div><div class="field"><label for="activity-time">Hora (opcional)</label><input id="activity-time" name="time" type="time" value="' + esc(item.time || '') + '"></div><div class="field"><label for="activity-next-date">Próximo seguimiento</label><input id="activity-next-date" name="nextDate" type="date" value="' + esc(item.nextDate || '') + '"><span class="hint">La fecha queda visible en el historial y actualiza el seguimiento del lead.</span></div><div class="field full"><label for="activity-summary">Resumen de la conversación</label><textarea id="activity-summary" name="summary" rows="4" maxlength="1200" required placeholder="Qué se habló, qué pidió el cliente y qué acordaron…">' + esc(item.summary || '') + '</textarea></div></div></div><div class="modal-foot"><span></span><div><button type="button" class="btn" data-action="close-modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar contacto</button></div></div></form></section></div>';
     $('#modal-root').innerHTML = modal;
@@ -2774,7 +2804,14 @@ notify pgrst, 'reload schema';`;
     const title = item.name || item.company || item.title || item.number || item.kind || 'Detalle';
     const facts = [];
     const add = (label, value, internal) => { if (value !== '' && value != null) facts.push('<div class="row-item' + (internal ? ' internal-only' : '') + '"><div class="row-main"><div class="row-sub">' + esc(label) + '</div><div class="row-title">' + esc(value) + '</div></div></div>'); };
-    if (type === 'lead') { add('Empresa', item.company); add('Estado', item.stage); add('Teléfono', item.phone); add('Correo', item.email); add('Isla', item.island); add('Dirección de visita', item.address); add('Coordenadas', siteCoordinates(item) ? siteCoordinates(item).join(', ') : ''); add('Origen', item.source); add('Valor estimado', money(item.value)); add('Próximo seguimiento', dateFmt(item.nextDate)); add('Notas', item.notes); }
+    if (['lead', 'client'].includes(type)) {
+      add('Idioma', CONTACT_LANGUAGES[item.contactLanguage] || '');
+      add('Canal preferido', item.contactChannel);
+      add('Horario preferido', [item.contactHours, item.contactFrom && item.contactUntil ? item.contactFrom + '–' + item.contactUntil : ''].filter(Boolean).join(' · '));
+      add('Consentimiento registrado', item.contactConsent);
+      add('Qué le preocupa', item.concern);
+    }
+    if (type === 'lead') { add('Temperatura', item.temperature); add('Empresa', item.company); add('Estado', item.stage); add('Teléfono', item.phone); add('Correo', item.email); add('Isla', item.island); add('Dirección de visita', item.address); add('Coordenadas', siteCoordinates(item) ? siteCoordinates(item).join(', ') : ''); add('Origen', item.source); add('Valor estimado', money(item.value)); add('Próximo seguimiento', dateFmt(item.nextDate)); add('Notas', item.notes); }
     if (type === 'client') { add('Contacto', item.name); add('CIF / NIF', item.taxId); add('Teléfono', item.phone); add('Correo', item.email); add('Isla', item.island); add('Dirección', item.address); add('Notas', item.notes); }
     if (type === 'work') { add('Cliente', selected(data.clients, item.clientId)); add('Estado', item.status); add('Isla', item.island); add('Dirección', item.address); add('Coordenadas', siteCoordinates(item) ? siteCoordinates(item).join(', ') : ''); add('Inicio', dateFmt(item.start)); add('Entrega prevista', dateFmt(item.end)); add('Presupuesto', money(item.budget)); add('Avance', num(item.progress) + '%'); add('Responsable', teamName(item.owner)); add('Notas', item.notes); }
     if (type === 'task') { add('Tipo de seguimiento', item.category || 'General'); add('Estado', item.status); add('Prioridad', item.priority); add('Obra', workName(item.workId)); add('Cliente', selected(data.clients, item.clientId)); add('Fecha límite', dateFmt(item.due)); add('Responsable', teamName(item.owner)); add('Descripción', item.description); }
@@ -2803,23 +2840,43 @@ notify pgrst, 'reload schema';`;
     const solarPanel = type === 'work' ? renderSolarStudyPanel(item, id) : '';
     const locationPanel = renderLocationPanel(type, item);
     const activityPanel = activityTimeline(type, item);
+    const pinnedNote = ['lead', 'client'].includes(type) && item.pinnedNote
+      ? '<section class="context-panel"><h3>Nota fijada</h3><p>' + esc(item.pinnedNote) + '</p></section>' : '';
+    const temperatures = type === 'lead' ? '<section class="context-panel"><h3>Temperatura del lead</h3><div class="view-switch">' + LEAD_TEMPERATURES.map(temperature =>
+      '<button type="button" data-action="lead-temperature" data-id="' + esc(id) + '" data-temperature="' + esc(temperature) +
+      '" aria-pressed="' + (item.temperature === temperature) + '"' + (item.temperature === temperature ? ' class="active"' : '') + '>' + temperature + '</button>').join('') + '</div></section>' : '';
     const relationships = type === 'invoice'
       ? relationshipGroup('Documentos adjuntos', 'document', data.documents.filter(document => document.invoiceId === id))
       : renderRelationships(type, item, id);
     const imagePreview = type === 'document' && /^image\/(jpeg|png|webp)$/.test(item.attachment?.type)
       ? '<img class="document-preview" alt="' + esc(item.attachment.name) + '" src="' + esc(attachmentImageUrl(item.attachment)) + '">' : '';
     const documentHeader = ['quote', 'invoice'].includes(type) ? documentBrandMarkup(type, item) : '';
-    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + imagePreview + relationships + '</div><div class="modal-foot"><div>' + extraActions + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
+    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + pinnedNote + temperatures + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + imagePreview + relationships + '</div><div class="modal-foot"><div>' + extraActions + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
     $('#modal-root').innerHTML = modal;
     if (internalProfit) updateQuoteProfitSummary($('.quote-profit-summary', $('#modal-root')), quoteProfitStats(item.items, item.amount));
   }
 
+  const CONTACT_LANGUAGES = { es: 'Español', en: 'English', de: 'Deutsch' };
+  const LEAD_TEMPERATURES = ['Frío', 'Tibio', 'Caliente'];
+  const CONTACT_FIELDS = [
+    ['contactLanguage', 'Idioma de contacto', 'language'],
+    ['contactChannel', 'Canal preferido', 'select', false, ['', 'Llamada', 'WhatsApp', 'Correo']],
+    ['contactHours', 'Horario preferido', 'text'],
+    ['contactFrom', 'Hora de contacto desde', 'time'],
+    ['contactUntil', 'Hora de contacto hasta', 'time'],
+    ['contactConsent', 'Consentimiento registrado', 'select', false, ['', 'WhatsApp', 'Correo', 'WhatsApp y correo', 'Denegado']],
+    ['pinnedNote', 'Nota fijada', 'textarea', false, null, 'full'],
+    ['concern', 'Qué le preocupa', 'text']
+  ];
+
   const FIELDS = {
     lead: [
-      ['name', 'Nombre de contacto', 'text', true], ['company', 'Empresa', 'text'], ['phone', 'Teléfono', 'tel'], ['email', 'Correo', 'email'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['source', 'Origen', 'select', false, ['Recomendación', 'Web', 'Llamada', 'Redes sociales', 'Visita', 'Otro']], ['stage', 'Estado del lead', 'select', false, STATUS.lead], ['value', 'Valor estimado (€)', 'number'], ['probability', 'Probabilidad (%)', 'number'], ['nextDate', 'Próximo seguimiento', 'date'], ['owner', 'Responsable', 'team'], ['notes', 'Notas', 'textarea', false, null, 'full']
+      ['name', 'Nombre de contacto', 'text', true], ['company', 'Empresa', 'text'], ['phone', 'Teléfono', 'tel'], ['email', 'Correo', 'email'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['source', 'Origen', 'select', false, ['Recomendación', 'Web', 'Llamada', 'Redes sociales', 'Visita', 'Otro']], ['stage', 'Estado del lead', 'select', false, STATUS.lead], ['value', 'Valor estimado (€)', 'number'], ['probability', 'Probabilidad (%)', 'number'], ['nextDate', 'Próximo seguimiento', 'date'], ['owner', 'Responsable', 'team'], ['notes', 'Notas', 'textarea', false, null, 'full'],
+      ...CONTACT_FIELDS, ['temperature', 'Temperatura', 'select', false, ['', ...LEAD_TEMPERATURES]]
     ],
     client: [
-      ['company', 'Empresa / nombre comercial', 'text', true], ['name', 'Persona de contacto', 'text'], ['taxId', 'CIF / NIF', 'text'], ['phone', 'Teléfono', 'tel'], ['email', 'Correo', 'email'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['notes', 'Notas', 'textarea', false, null, 'full']
+      ['company', 'Empresa / nombre comercial', 'text', true], ['name', 'Persona de contacto', 'text'], ['taxId', 'CIF / NIF', 'text'], ['phone', 'Teléfono', 'tel'], ['email', 'Correo', 'email'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['notes', 'Notas', 'textarea', false, null, 'full'],
+      ...CONTACT_FIELDS, ['pinned', 'Prioridad del cliente', 'select', false, ['', 'Importante']]
     ],
     work: [
       ['name', 'Nombre de la obra', 'text', true], ['clientId', 'Cliente', 'client', true], ['status', 'Estado', 'select', false, STATUS.work], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de la obra', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['start', 'Fecha de inicio', 'date'], ['end', 'Fecha prevista de entrega', 'date'], ['budget', 'Presupuesto (€)', 'number'], ['progress', 'Avance (%)', 'number'], ['owner', 'Responsable', 'team'], ['notes', 'Descripción / notas', 'textarea', false, null, 'full']
@@ -2859,10 +2916,12 @@ notify pgrst, 'reload schema';`;
     const req = required ? ' required' : '';
     let control = '';
     if (kind === 'textarea') control = '<textarea id="' + id + '" name="' + name + '"' + req + '>' + esc(value || '') + '</textarea>';
+    else if (kind === 'language') control = '<select id="' + id + '" name="' + name + '"><option value="">Sin especificar</option>' +
+      Object.entries(CONTACT_LANGUAGES).map(([code, label]) => '<option value="' + code + '"' + (value === code ? ' selected' : '') + '>' + label + '</option>').join('') + '</select>';
     else if (kind === 'select') {
       const list = choices || [];
       const selectedValue = name === 'paid' ? (value === true ? 'Pagado' : value === false ? 'Pendiente' : value) : name === 'active' ? (value === false ? 'Inactivo' : value === true ? 'Activo' : value) : value;
-      control = '<select id="' + id + '" name="' + name + '"' + req + '>' + (name === 'island' ? '<option value="">Sin especificar</option>' : '') + list.map(x => '<option value="' + esc(x) + '"' + (String(selectedValue == null ? '' : selectedValue) === String(x) ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>';
+      control = '<select id="' + id + '" name="' + name + '"' + req + '>' + (name === 'island' ? '<option value="">Sin especificar</option>' : '') + list.map(x => '<option value="' + esc(x) + '"' + (String(selectedValue == null ? '' : selectedValue) === String(x) ? ' selected' : '') + '>' + esc(x || 'Sin especificar') + '</option>').join('') + '</select>';
     } else if (kind === 'client') control = '<select id="' + id + '" name="' + name + '"' + req + '>' + optionHtml(data.clients, value, 'Selecciona cliente') + '</select>';
     else if (kind === 'work') control = '<select id="' + id + '" name="' + name + '"' + req + '>' + optionHtml(data.works, value, 'Sin obra asociada') + '</select>';
     else if (kind === 'team') control = '<select id="' + id + '" name="' + name + '"' + req + '>' + optionHtml(personOption(), value, 'Sin asignar') + '</select>';
@@ -3591,6 +3650,17 @@ notify pgrst, 'reload schema';`;
     const index = id ? data[collection].findIndex(x => x.id === id) : -1;
     if (id && index < 0) { toast('No se encontró el registro. Actualiza la lista e inténtalo de nuevo.', 'bad'); return; }
     const previousRecord = id ? clone(data[collection][index]) : null;
+    if (['lead', 'client'].includes(type)) {
+      if (Boolean(values.contactFrom) !== Boolean(values.contactUntil) || (values.contactFrom && values.contactFrom === values.contactUntil)) {
+        toast('Indica dos horas distintas para el horario de contacto o deja ambas vacías.', 'bad');
+        return;
+      }
+      const phone = phoneDigits(values.phone);
+      if (phone.length >= 9 && phone !== phoneDigits(previousRecord?.phone)) {
+        const duplicates = [...data.leads, ...data.clients].filter(row => row.id !== id && phoneDigits(row.phone) === phone);
+        if (duplicates.length && !confirm('El teléfono ya figura en ' + duplicates.map(row => row.company || row.name).join(', ') + '. ¿Guardar de todos modos?')) return;
+      }
+    }
     if (type === 'work') {
       if (previousRecord?.delivery?.act) { values.status = 'Entregada'; values.progress = 100; }
       else if (values.status === 'Entregada') {
@@ -3657,6 +3727,7 @@ notify pgrst, 'reload schema';`;
     if (lead.clientId) { setView('clients'); renderDetail('client', lead.clientId); return; }
     const time = nowIso();
     const client = { id: uid(), name: lead.name || '', company: lead.company || lead.name || '', phone: lead.phone || '', email: lead.email || '', island: lead.island || '', address: lead.address || '', latitude: lead.latitude == null ? '' : lead.latitude, longitude: lead.longitude == null ? '' : lead.longitude, notes: lead.notes || '', createdAt: time, updatedAt: time, sourceLeadId: lead.id };
+    for (const [key] of CONTACT_FIELDS) if (lead[key]) client[key] = lead[key];
     const work = createWork ? { id: uid(), name: lead.company ? 'Obra · ' + lead.company : 'Nueva obra · ' + lead.name, clientId: client.id, island: lead.island || '', address: lead.address || '', latitude: lead.latitude == null ? '' : lead.latitude, longitude: lead.longitude == null ? '' : lead.longitude, status: 'Pendiente', budget: num(lead.value), progress: 0, notes: 'Creada desde el lead. Completa dirección, fechas y alcance.', createdAt: time, updatedAt: time, sourceLeadId: lead.id } : null;
     if (!commitChange(() => {
       data.clients.unshift(client);
@@ -4245,6 +4316,16 @@ notify pgrst, 'reload schema';`;
     if (action === 'edit') { openForm(target.dataset.type, target.dataset.id); return; }
     if (action === 'delete') { removeEntity(target.dataset.type, target.dataset.id); return; }
     if (action === 'detail') { closeGlobalSearch(true); renderDetail(target.dataset.type, target.dataset.id); $('#sidebar').classList.remove('open'); return; }
+    if (action === 'lead-temperature') {
+      const lead = data.leads.find(item => item.id === target.dataset.id);
+      const temperature = target.dataset.temperature;
+      if (lead && LEAD_TEMPERATURES.includes(temperature) && temperature !== lead.temperature &&
+          commitChange(() => { lead.temperature = temperature; lead.updatedAt = nowIso(); })) {
+        render();
+        renderDetail('lead', lead.id);
+      }
+      return;
+    }
     if (action === 'convert-lead') { openConvertLead(target.dataset.id); return; }
     if (action === 'convert-lead-finish') { convertLead(target.dataset.id, target.dataset.createWork === 'true'); return; }
     if (action === 'advance-lead') { advanceLead(target.dataset.id); return; }
@@ -4270,8 +4351,27 @@ notify pgrst, 'reload schema';`;
     }
     if (action === 'toggle-view-mode') { const key = target.dataset.listKey; if (key && viewModes[key]) { viewModes[key] = target.dataset.viewMode === 'board' ? 'board' : 'list'; render(); } return; }
     if (action === 'settings-tab') { settingsTab = target.dataset.tab || 'empresa'; if (view !== 'settings') { setView('settings'); return; } updateNavigationState(); render(); return; }
-    if (action === 'myday-shift') { const d = new Date((myDayDate || today) + 'T12:00:00'); d.setDate(d.getDate() + Number(target.dataset.delta || 0)); myDayDate = dateKey(d); render(); return; }
-    if (action === 'myday-today') { myDayDate = today; render(); return; }
+    if (action === 'queue-step') {
+      callQueueIndex += Number(target.dataset.delta);
+      render();
+      return;
+    }
+    if (action === 'queue-contact') {
+      const lead = data.leads.find(item => item.id === target.dataset.id);
+      if (!lead) { event.preventDefault(); return; }
+      const start = lead.contactFrom;
+      const end = lead.contactUntil;
+      const time = new Date().toTimeString().slice(0, 5);
+      const outside = start && end && (start < end ? time < start || time >= end : time >= end && time < start);
+      if (outside && !confirm('El horario preferido es de ' + start + ' a ' + end + '. ¿Contactar de todos modos?')) {
+        event.preventDefault();
+        return;
+      }
+      openActivityForm('lead', target.dataset.id, null, '', target.dataset.kind === 'WhatsApp' ? 'WhatsApp' : 'Llamada');
+      return;
+    }
+    if (action === 'myday-shift') { callQueueIndex = 0; const d = new Date((myDayDate || today) + 'T12:00:00'); d.setDate(d.getDate() + Number(target.dataset.delta || 0)); myDayDate = dateKey(d); render(); return; }
+    if (action === 'myday-today') { callQueueIndex = 0; myDayDate = today; render(); return; }
     if (action === 'month-shift') { const d = new Date(agendaMonth + '-01T12:00:00'); d.setMonth(d.getMonth() + Number(target.dataset.delta || 0)); agendaMonth = dateKey(d).slice(0, 7); render(); return; }
     if (action === 'month-today') { agendaMonth = today.slice(0, 7); render(); return; }
     if (action === 'resolve-sync-conflict') { resolveSyncConflict(target.dataset.id, target.dataset.version); return; }

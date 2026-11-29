@@ -36,13 +36,14 @@ android {
     }
     namespace 'com.ivory37.gestionclientes'
     compileSdk 37
+    buildToolsVersion "37.0.0"
 
     defaultConfig {
         applicationId 'com.ivory37.gestionclientes'
         minSdk 24
         targetSdk 34
-        versionCode 34
-        versionName '1.0.34'
+        versionCode 35
+        versionName '1.0.35'
     }
 
     buildTypes {
