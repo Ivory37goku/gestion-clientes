@@ -3,8 +3,6 @@ name: Publicar instaladores finales
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
-    branches: [main]
-    paths: ['.github/workflows/publish-release.yml']
 
 permissions:
   contents: read
@@ -45,19 +43,30 @@ jobs:
             umask 077
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$signing_dir/release.p12"
             unset ANDROID_KEYSTORE_BASE64
+            export ANDROID_KEYSTORE_FILE="$signing_dir/release.p12"
             sdkmanager 'platforms;android-37.0'
-            (cd android-app && env -u ANDROID_KEYSTORE_PASSWORD bash ./gradlew --no-daemon assembleRelease)
+            (cd android-app && bash ./gradlew --no-daemon assembleRelease)
             mkdir -p downloads
-            "$tools/apksigner" sign --ks "$signing_dir/release.p12" --ks-key-alias release --ks-pass env:ANDROID_KEYSTORE_PASSWORD --out "$apk" android-app/app/build/outputs/apk/release/app-release-unsigned.apk
+            cp android-app/app/build/outputs/apk/release/app-release.apk "$apk"
           fi
           certs=$("$tools/apksigner" verify --print-certs "$apk")
-          grep -Fq 'certificate SHA-256 digest: 52ce0fa3c111d4bee272a96b1aee3d77b913f20d99e680507e5cc4593356f11b' <<< "$certs"
+          grep -Fq 'certificate SHA-256 digest: 546d049b2b94bee6ba92beaf40cd39b2b266ebbd7877768811efdf040df32506' <<< "$certs"
           badging=$("$tools/aapt" dump badging "$apk")
           grep -Fq "package: name='com.ivory37.gestionclientes'" <<< "$badging"
           grep -Fq "versionName='$version'" <<< "$badging"
           if grep -q '^application-debuggable' <<< "$badging"; then exit 1; fi
           mkdir -p verified-apk
           cp "$apk" verified-apk/
+          compat="downloads/gestion-clientes-$version-compatibilidad.apk"
+          if [[ -s "$compat" ]]; then
+            certs=$("$tools/apksigner" verify --print-certs "$compat")
+            grep -Fq 'certificate SHA-256 digest: 52ce0fa3c111d4bee272a96b1aee3d77b913f20d99e680507e5cc4593356f11b' <<< "$certs"
+            badging=$("$tools/aapt" dump badging "$compat")
+            grep -Fq "package: name='com.ivory37.gestionclientes'" <<< "$badging"
+            grep -Fq "versionName='$version'" <<< "$badging"
+            if grep -q '^application-debuggable' <<< "$badging"; then exit 1; fi
+            cp "$compat" verified-apk/
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: android-release
@@ -140,4 +149,11 @@ jobs:
             echo "La versión ya está publicada."
             exit 0
           fi
-          gh release create "$tag" "$final" "$apk" --verify-tag --title "Gestión Clientes $version" --generate-notes
+          assets=("$final" "$apk")
+          compat="android-assets/gestion-clientes-$version-compatibilidad.apk"
+          if [[ -s "$compat" ]]; then assets+=("$compat"); fi
+          notes="El APK principal conserva la firma del APK firmado con GitHub Actions."
+          if [[ -s "$compat" ]]; then
+            notes="$notes El APK compatibilidad conserva la firma de la versión 1.0.35 publicada en Releases."
+          fi
+          gh release create "$tag" "${assets[@]}" --verify-tag --title "Gestión Clientes $version" --notes "$notes" --generate-notes

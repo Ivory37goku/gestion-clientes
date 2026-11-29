@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'gestion-clientes-v43';
+const CACHE = 'gestion-clientes-v44';
 const ASSETS = [
   './',
   './index.html',
