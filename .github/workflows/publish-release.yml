@@ -3,13 +3,15 @@ name: Publicar instaladores finales
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    branches: [main]
+    paths: ['.github/workflows/publish-release.yml']
 
 permissions:
   contents: read
 
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,17 +21,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;37.0.0'
       - name: Preparar y verificar el APK de producción
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          version="${GITHUB_REF_NAME#v}"
-          [[ "$(node -p 'require("./package.json").version')" == "$version" ]]
+          version="$(node -p 'require("./package.json").version')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then [[ "$GITHUB_REF_NAME" == "v$version" ]]; fi
           apk="downloads/gestion-clientes-$version-android.apk"
-          sdkmanager 'build-tools;37.0.0'
           tools="$ANDROID_HOME/build-tools/37.0.0"
           if [[ ! -s "$apk" ]]; then
             if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" ]]; then
@@ -98,11 +102,11 @@ jobs:
           if ($uninstaller.Count -ne 1) { throw "No se encontró el desinstalador" }
           $uninstall = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList "/S" -Wait -PassThru
           if ($uninstall.ExitCode -ne 0 -or (Test-Path $appPath)) { throw "No se completó la desinstalación" }
-          Copy-Item $installer[0].FullName "${{ runner.temp }}/gestion-clientes-${{ github.ref_name }}-windows.exe"
+          Copy-Item $installer[0].FullName "${{ runner.temp }}/gestion-clientes-windows.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
-          path: ${{ runner.temp }}/gestion-clientes-${{ github.ref_name }}-windows.exe
+          path: ${{ runner.temp }}/gestion-clientes-windows.exe
           if-no-files-found: error
 
   publish:
@@ -125,14 +129,15 @@ jobs:
           path: android-assets
       - name: Publicar EXE y APK
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="$(node -p 'require("./package.json").version')"
+          tag="v$version"
           apk="android-assets/gestion-clientes-$version-android.apk"
-          exe="release-assets/gestion-clientes-$GITHUB_REF_NAME-windows.exe"
+          exe="release-assets/gestion-clientes-windows.exe"
           test -s "$apk" && test -s "$exe"
           final="release-assets/gestion-clientes-$version-windows.exe"
           mv "$exe" "$final"
-          if gh release view "$GITHUB_REF_NAME" --json url > /dev/null 2>&1; then
+          if gh release view "$tag" --json url > /dev/null 2>&1; then
             echo "La versión ya está publicada."
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" "$final" "$apk" --verify-tag --title "Gestión Clientes $version" --generate-notes
+          gh release create "$tag" "$final" "$apk" --verify-tag --title "Gestión Clientes $version" --generate-notes
