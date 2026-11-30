@@ -1,16 +1,16 @@
 'use strict';
 
-const CACHE = 'gestion-clientes-v51';
+const CACHE = 'gestion-clientes-v52';
 const ASSETS = [
   './',
   './index.html',
-  './core.js',
-  './delivery.js',
+  './core.js?v=1.0.44',
+  './delivery.js?v=1.0.44',
   './vendor/pdf-lib.min.js',
   './cliente.html',
   './privacidad-whatsapp.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=1.0.44',
+  './app.js?v=1.0.44',
   './manifest.json',
   './supabase-config.js',
   './vendor/supabase.js',
@@ -22,7 +22,7 @@ const ASSETS = [
 const ASSET_URLS = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -45,7 +45,7 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       try {
-        const response = await fetch(request);
+        const response = await fetch(request, { cache: 'no-cache' });
         if (response.ok) await cache.put(request, response.clone());
         return response;
       } catch (_) {
@@ -57,11 +57,9 @@ self.addEventListener('fetch', event => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const assetUrl = new URL(url.pathname, url.origin).href;
-    const cached = (await cache.match(request)) ||
-      (ASSET_URLS.has(assetUrl) ? await cache.match(assetUrl) : undefined);
+    const cached = await cache.match(request);
     if (cached) return cached;
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: 'no-cache' });
     if (response.ok) await cache.put(request, response.clone());
     return response;
   })());

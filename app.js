@@ -1113,7 +1113,7 @@ notify pgrst, 'reload schema';`;
     const hr = new Date().getHours(); const greet = hr < 13 ? 'Buenos días' : hr < 21 ? 'Buenas tardes' : 'Buenas noches';
     const who = (data.company.owner || '').trim().split(/\s+/)[0] || data.company.name || '';
     const overdueN = data.tasks.filter(t => isTaskOpen(t) && t.due && t.due < today).length;
-    const hero = '<section class="cmd-hero"><div class="cmd-copy"><p class="eyebrow">' + esc(new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })) + '</p><h1>' + greet + (who ? ', <span>' + esc(who) + '</span>' : '') + '</h1><p class="cmd-lead">' + (queue.length ? '<b>' + queue.length + '</b> ' + (queue.length === 1 ? 'contacto espera' : 'contactos esperan') + ' tu llamada' : 'No tienes contactos pendientes') + (overdueN ? ' · <b class="bad">' + overdueN + '</b> tareas vencidas' : '') + '.</p><div class="cmd-actions"><button class="btn btn-primary" data-view="cola">Contactar hoy</button>' + newBtn('lead', 'Nuevo lead') + newBtn('client', 'Nuevo cliente') + newBtn('quote', 'Nuevo presupuesto') + btn('Nueva tarea', 'new', '', ' data-type="task"') + btn('Nueva obra', 'new', '', ' data-type="work"') + '</div></div><div class="cmd-sun">' + cqArc(queue) + '<span>' + queue.length + ' en cola</span></div></section>';
+    const hero = '<section class="cmd-hero"><div class="cmd-copy"><p class="eyebrow">' + esc(new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })) + '</p><h1>' + greet + (who ? ', <span>' + esc(who) + '</span>' : '') + '</h1><p class="cmd-lead">' + (queue.length ? '<b>' + queue.length + '</b> ' + (queue.length === 1 ? 'contacto espera' : 'contactos esperan') + ' tu llamada' : 'No tienes contactos pendientes') + (overdueN ? ' · <b class="bad">' + overdueN + '</b> tareas vencidas' : '') + '.</p><div class="cmd-actions"><button class="btn btn-primary" data-view="cola">Contactar hoy</button>' + newBtn('lead', 'Nuevo lead') + newBtn('client', 'Nuevo cliente') + newBtn('quote', 'Nuevo presupuesto') + btn('Nueva tarea', 'new', '', ' data-type="task"') + btn('Nueva obra', 'new', '', ' data-type="work"') + '</div></div><div class="cmd-sun">' + cqArc(queue, true) + '<span>' + queue.length + ' en cola</span></div></section>';
     const kp = (label, val, sub, tone) => '<div class="cmd-kpi ' + tone + '"><span>' + esc(label) + '</span><strong>' + esc(String(val)) + '</strong><small>' + esc(sub) + '</small></div>';
     const kpis = '<div class="cmd-kpis">' + kp('Valor ponderado', money(weighted), openLeads.length + ' oportunidades abiertas', 'sun') + kp('Obras activas', activeWorks, data.works.length + ' registradas', 'sea') + kp('Pendiente de cobro', money(outstandingTotal), data.invoices.filter(i => outstanding(i) > 0).length + ' facturas abiertas', 'coral') + kp('Tareas abiertas', data.tasks.filter(t => isTaskOpen(t)).length, overdueN + ' vencidas', 'violet') + '</div>';
     const stageSum = (st) => data.leads.filter(l => l.stage === st).reduce((a, l) => a + num(l.value), 0);
@@ -1211,9 +1211,16 @@ notify pgrst, 'reload schema';`;
     return out.sort((a, b) => b.score - a.score);
   }
   const cqHeat = (q) => (q.late !== null && q.late > 2) || (q.idle || 0) > 14 ? 'hot' : ((q.late || 0) > 0 || (q.idle || 0) > 9) ? 'warm' : 'cool';
-  function cqArc(queue) {
-    const n = Math.min(queue.length, 12);
-    const dots = queue.slice(0, n).map((q, i) => { const a = Math.PI * (1 - (i + 1) / (n + 1)); return '<circle class="cq-dot ' + cqHeat(q) + '" cx="' + (120 + 100 * Math.cos(a)).toFixed(1) + '" cy="' + (120 - 100 * Math.sin(a)).toFixed(1) + '" r="5.5"/>'; }).join('');
+  function cqArc(queue, showEmptyMarkers = false) {
+    const tones = queue.slice(0, 12).map(cqHeat);
+    const decorative = showEmptyMarkers && tones.length === 0;
+    const markers = decorative ? ['hot', 'hot', 'warm', 'cool', 'cool'] : tones;
+    const dots = markers.map((tone, index) => {
+      const angle = Math.PI * (1 - (index + 1) / (markers.length + 1));
+      const x = (120 + 100 * Math.cos(angle)).toFixed(1);
+      const y = (120 - 100 * Math.sin(angle)).toFixed(1);
+      return '<circle class="cq-dot ' + tone + (decorative ? ' cq-dot-empty' : '') + '" cx="' + x + '" cy="' + y + '" r="5.5"/>';
+    }).join('');
     return '<svg class="cq-arc" viewBox="0 0 240 132" aria-hidden="true"><path class="cq-arc-track" d="M20 120A100 100 0 0 1 220 120"/><line class="cq-horizon" x1="4" y1="120" x2="236" y2="120"/>' + dots + '</svg>';
   }
   function cqReason(entry) {

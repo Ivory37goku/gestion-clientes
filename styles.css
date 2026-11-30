@@ -715,7 +715,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-visib
 .cmd-actions{display:flex;flex-wrap:wrap;gap:8px}
 .cmd-sun{flex:0 0 min(34%,260px);text-align:center}.cmd-sun .cq-arc{width:100%}.cmd-sun span{display:block;margin-top:-4px;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 .cmd-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
-.cmd-kpi{position:relative;padding:16px 16px 14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel) 91%,var(--k));overflow:hidden}
+.cq-dot.cq-dot-empty{opacity:.68;animation:none}
+.cmd-kpi{position:relative;padding:16px 16px 14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel) 84%,var(--k));overflow:hidden}
 .cmd-kpi::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--k)}
 .cmd-kpi.sun{--k:var(--sun)}.cmd-kpi.sea{--k:var(--sea)}.cmd-kpi.coral{--k:var(--hot)}.cmd-kpi.violet{--k:#c8aaff}
 html[data-theme="light"] .cmd-kpi.violet{--k:#6536a5}
