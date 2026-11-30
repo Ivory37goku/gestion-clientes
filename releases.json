@@ -3,6 +3,31 @@
   "repository": "Ivory37goku/gestion-clientes",
   "releases": [
     {
+      "tag_name": "v1.0.43",
+      "published_at": "2026-11-30T18:45:18Z",
+      "body": "El APK principal conserva la firma del APK firmado con GitHub Actions. El APK compatibilidad conserva la firma de la versión 1.0.35 publicada en Releases.\n\n**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.42...v1.0.43",
+      "assets": [
+        {
+          "name": "gestion-clientes-1.0.43-android.apk",
+          "state": "uploaded",
+          "size": 1625873,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.43/gestion-clientes-1.0.43-android.apk"
+        },
+        {
+          "name": "gestion-clientes-1.0.43-compatibilidad.apk",
+          "state": "uploaded",
+          "size": 1635346,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.43/gestion-clientes-1.0.43-compatibilidad.apk"
+        },
+        {
+          "name": "gestion-clientes-1.0.43-windows.exe",
+          "state": "uploaded",
+          "size": 121800473,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.43/gestion-clientes-1.0.43-windows.exe"
+        }
+      ]
+    },
+    {
       "tag_name": "v1.0.42",
       "published_at": "2026-11-29T17:02:27Z",
       "body": "El APK principal conserva la firma del APK firmado con GitHub Actions. El APK compatibilidad conserva la firma de la versión 1.0.35 publicada en Releases.\n\n**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.41...v1.0.42",
