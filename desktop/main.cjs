@@ -24,7 +24,7 @@ app.setPath('userData', path.join(app.getPath('appData'), APP_DATA_DIR));
 
 const appRoot = app.getAppPath();
 const indexPath = path.resolve(appRoot, 'index.html');
-const iconPath = path.resolve(appRoot, 'desktop', 'assets', 'icon.ico');
+const iconPath = process.platform === 'linux' ? path.resolve(appRoot, 'icon-512.png') : path.resolve(appRoot, 'desktop', 'assets', 'icon.ico');
 const userDataPath = app.getPath('userData');
 const storageShadowPath = path.join(userDataPath, 'web-storage-shadow.json');
 const hostedBootstrapPath = path.join(userDataPath, 'hosted-app-enabled');

@@ -17,7 +17,7 @@ for release in records:
         url = asset.get("browser_download_url", "")
         name = asset.get("name", "")
         if (asset.get("state") == "uploaded" and asset.get("size", 0) > 0
-                and url.startswith(prefix) and re.search(r"\.(apk|exe)$", name, re.I)
+                and url.startswith(prefix) and re.search(r"\.(apk|exe|appimage)$", name, re.I)
                 and not re.search(r"(^|[ ._-])(debug|unsigned|preview|audit)([ ._-]|$)", name, re.I)):
             assets.append({field: asset[field] for field in ("name", "state", "size", "browser_download_url")})
     releases.append({

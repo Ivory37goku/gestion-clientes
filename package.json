@@ -1,6 +1,6 @@
 {
   "name": "gestion-clientes",
-  "version": "1.0.51",
+  "version": "1.0.52",
   "private": true,
   "description": "Gestión de clientes, leads, obras, tareas y finanzas.",
   "main": "desktop/main.cjs",
@@ -8,6 +8,7 @@
     "start": "electron .",
     "test": "node --test",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "dist:linux": "electron-builder --linux AppImage --x64",
     "dist:win:setup": "electron-builder --win nsis --x64 --publish never",
     "test:browser": "node --test browser-tests/application.cjs"
   },
@@ -69,6 +70,11 @@
       "icon-512-maskable.png",
       "brand-icon.svg"
     ],
+    "linux": {
+      "icon": "icon-512.png",
+      "category": "Office",
+      "artifactName": "gestion-clientes-${version}-linux-x64.AppImage"
+    },
     "win": {
       "icon": "desktop/assets/icon.ico",
       "target": [

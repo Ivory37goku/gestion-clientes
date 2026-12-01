@@ -118,8 +118,47 @@ jobs:
           path: ${{ runner.temp }}/gestion-clientes-windows.exe
           if-no-files-found: error
 
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:linux -- --publish never
+      - name: Comprobar el AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          image="$GITHUB_WORKSPACE/desktop-dist/gestion-clientes-$version-linux-x64.AppImage"
+          test -x "$image"
+          cd "$RUNNER_TEMP"
+          "$image" --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          test -s squashfs-root/resources/app.asar
+          xvfb-run -a bash -euo pipefail -c '
+            ./squashfs-root/AppRun --no-sandbox --disable-gpu --remote-debugging-port=9222 > app.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            for attempt in {1..20}; do
+              if curl -fsS http://127.0.0.1:9222/json/list 2>/dev/null | grep -Fq "Clientes"; then exit 0; fi
+              kill -0 "$pid" || break
+              sleep 1
+            done
+            cat app.log
+            exit 1
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: desktop-dist/*.AppImage
+          if-no-files-found: error
+
   publish:
-    needs: [android, windows]
+    needs: [android, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -136,20 +175,25 @@ jobs:
         with:
           name: android-release
           path: android-assets
-      - name: Publicar EXE y APK
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-release
+          path: release-assets
+      - name: Publicar instaladores
         run: |
           version="$(node -p 'require("./package.json").version')"
           tag="v$version"
           apk="android-assets/gestion-clientes-$version-android.apk"
           exe="release-assets/gestion-clientes-windows.exe"
-          test -s "$apk" && test -s "$exe"
+          linux="release-assets/gestion-clientes-$version-linux-x64.AppImage"
+          test -s "$apk" && test -s "$exe" && test -s "$linux"
           final="release-assets/gestion-clientes-$version-windows.exe"
           mv "$exe" "$final"
           if gh release view "$tag" --json url > /dev/null 2>&1; then
             echo "La versión ya está publicada."
             exit 0
           fi
-          assets=("$final" "$apk")
+          assets=("$final" "$apk" "$linux")
           compat="android-assets/gestion-clientes-$version-compatibilidad.apk"
           if [[ -s "$compat" ]]; then assets+=("$compat"); fi
           notes="El APK principal conserva la firma del APK firmado con GitHub Actions."

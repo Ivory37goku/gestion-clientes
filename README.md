@@ -4,6 +4,12 @@ CRM y panel de operaciones para gestionar leads, clientes, instalaciones, presup
 
 Gestión Clientes es un proyecto independiente de **Control Laboral**. Puede compartir el acceso a Supabase, pero guarda sus registros en `public.gestion_clientes`, separado de los datos de la otra aplicación.
 
+
+## Linux e iPhone
+
+- **Linux x86-64.** Descarga el archivo `.AppImage` de la última publicación y ábrelo después de darle permiso de ejecución. Si tu distribución no tiene FUSE, puedes ejecutarlo con `--appimage-extract-and-run`.
+- **iPhone o iPad.** Abre la [app web](https://ivory37goku.github.io/gestion-clientes/) en Safari, pulsa **Compartir** y elige **Añadir a pantalla de inicio**. Se instala como app web. Los avisos en segundo plano de Android dependen de su integración nativa.
+
 ## Vista general
 
 ### Identidad de empresa
