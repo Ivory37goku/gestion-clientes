@@ -1,0 +1,31 @@
+name: Publicar instalador DEB
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versión publicada de Gestión Clientes
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar y publicar el paquete
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          image="gestion-clientes-$VERSION-linux-x64.AppImage"
+          deb="gestion-clientes-$VERSION-linux-amd64.deb"
+          gh release download "v$VERSION" --pattern "$image" --dir "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/$image"
+          bash scripts/package-linux-deb.sh "$VERSION" "$RUNNER_TEMP/$image" "$RUNNER_TEMP/$deb"
+          gh release upload "v$VERSION" "$RUNNER_TEMP/$deb"
