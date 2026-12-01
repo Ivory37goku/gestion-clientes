@@ -925,3 +925,5 @@ html[data-theme="light"] .quote-source-links a { color: var(--text); }
 .address-picker [data-address-status]:empty { display:none; }
 .address-picker [data-address-result] { justify-self:start; }
 .address-picker [data-address-result][hidden] { display:none; }
+.work-location-choice { display:flex; align-items:flex-start; gap:8px; font-size:.875rem; }
+.work-location-choice input { width:auto; margin:3px 0 0; }

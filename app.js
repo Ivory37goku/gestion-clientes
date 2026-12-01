@@ -2009,14 +2009,12 @@ notify pgrst, 'reload schema';`;
     const mapActions = '<div class="location-actions">' + editAddress + (address || coords ? '<a class="btn btn-primary btn-sm" href="' + esc(directionsUrl(mapRecord, address, island)) + '" target="_blank" rel="noopener">' + directionsLabel + '</a>' : '<span class="muted small">Añade la dirección o las coordenadas para abrir una ruta.</span>') + '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(mapRecord, island)) + '" target="_blank" rel="noopener">Abrir GRAFCAN ↗</a>' + (client && client.phone ? '<a class="btn btn-sm" href="tel:' + esc(client.phone.replace(/[^\d+]/g, '')) + '">Llamar</a>' : '') + (whatsappLink ? '<a class="btn btn-sm" href="' + esc(whatsappLink) + '" target="_blank" rel="noopener">' + esc(isLead ? notifyLabel : notifyLabel + ' por WhatsApp') + '</a>' : '') + logNotice + (client && client.email ? '<a class="btn btn-sm" href="mailto:' + esc(client.email) + '?subject=' + encodeURIComponent(isVisit ? 'Visita · ' + (item.title || destination) : isLead ? 'Coordinar visita · ' + (item.company || item.name || destination) : 'Llegada · ' + (item.name || destination)) + '&body=' + encodeURIComponent(message) + '">Correo</a>' : '') + '</div>';
     const locationText = [address, island, coords ? coords[0].toFixed(6) + ', ' + coords[1].toFixed(6) : ''].filter(Boolean).join(' · ');
     const note = coords ? 'Punto guardado en la ficha.' : island ? 'Mapa centrado en ' + island + '. Guarda las coordenadas para fijar el punto exacto.' : 'Completa la dirección o la isla para localizar el sitio.';
-    const leadTargets = isLead ? leadLocationTargets(item) : null;
-    const leadSyncAction = isLead && leadTargets && leadTargets.related.length && Object.values(leadClientValues(item)).some(value => value != null && value !== '')
-      ? '<button type="button" class="btn btn-sm" data-action="sync-lead-location" data-id="' + esc(item.id) + '">Sincronizar datos con cliente y obras</button>' : '';
-    const leadSyncNote = isLead && leadTargets && leadTargets.related.length ? ' Los cambios del lead se copian automáticamente a las fichas vinculadas; puedes forzar la sincronización con este botón.' : '';
+    const editContact = isWork && client
+      ? '<button type="button" class="btn btn-sm" data-action="edit-work-contact" data-id="' + esc(client.id) + '" data-work-id="' + esc(item.id) + '">Editar datos del cliente</button>' : '';
     const mapEmbed = window.AndroidBridge
       ? '<p class="location-map-note">En Android, abre GRAFCAN con el botón superior para mantener protegidos los datos de la aplicación.</p>'
       : '<iframe class="grafcan-frame" src="' + esc(grafcanViewerUrl(mapRecord, island)) + '" title="Mapa de GRAFCAN · ' + esc(destination) + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
-    return '<section class="location-panel"><div class="location-panel-head"><div><p class="eyebrow">UBICACIÓN Y CONTACTO</p><h3>' + esc(destination) + '</h3><p>' + esc(locationText || note) + '</p></div>' + (client ? '<span class="badge">' + esc(client.company || client.name || 'Cliente') + '</span>' : '') + '</div>' + mapActions + (leadSyncAction ? '<div class="location-actions location-sync-actions">' + leadSyncAction + '</div>' : '') + mapEmbed + '<p class="location-note">' + esc(note) + ' Los enlaces de ruta y aviso se abren en la aplicación correspondiente; el WhatsApp queda preparado para que lo revises y lo envíes.' + esc(leadSyncNote) + '</p></section>';
+    return '<section class="location-panel"><div class="location-panel-head"><div><p class="eyebrow">UBICACIÓN Y CONTACTO</p><h3>' + esc(destination) + '</h3><p>' + esc(locationText || note) + '</p></div>' + (client ? '<span class="badge">' + esc(client.company || client.name || 'Cliente') + '</span>' : '') + '</div>' + mapActions + (editContact ? '<div class="location-actions">' + editContact + '</div>' : '') + mapEmbed + '<p class="location-note">' + esc(note) + ' Los enlaces de ruta y aviso se abren en la aplicación correspondiente; el WhatsApp queda preparado para que lo revises y lo envíes.' + '</p></section>';
   }
 
   function renderSolarStudyPanel(work, workId) {
@@ -3013,7 +3011,7 @@ notify pgrst, 'reload schema';`;
 
   const FIELDS = {
     lead: [
-      ['name', 'Nombre de contacto', 'text', true], ['company', 'Empresa', 'text'], ['phone', 'Teléfono', 'tel'], ['email', 'Correo', 'email'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['source', 'Origen', 'select', false, ['Recomendación', 'Web', 'Llamada', 'Redes sociales', 'Visita', 'Otro']], ['stage', 'Estado del lead', 'select', false, STATUS.lead], ['value', 'Valor estimado (€)', 'number'], ['probability', 'Probabilidad (%)', 'number'], ['nextDate', 'Próximo seguimiento', 'date'], ['owner', 'Responsable', 'team'], ['notes', 'Notas', 'textarea', false, null, 'full'],
+      ['name', 'Nombre de contacto', 'text', true], ['company', 'Empresa', 'text'], ['taxId', 'CIF / NIF', 'text'], ['phone', 'Teléfono', 'tel'], ['email', 'Correo', 'email'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['source', 'Origen', 'select', false, ['Recomendación', 'Web', 'Llamada', 'Redes sociales', 'Visita', 'Otro']], ['stage', 'Estado del lead', 'select', false, STATUS.lead], ['value', 'Valor estimado (€)', 'number'], ['probability', 'Probabilidad (%)', 'number'], ['nextDate', 'Próximo seguimiento', 'date'], ['owner', 'Responsable', 'team'], ['notes', 'Notas', 'textarea', false, null, 'full'],
       ...CONTACT_FIELDS, ['temperature', 'Temperatura', 'select', false, ['', ...LEAD_TEMPERATURES]]
     ],
     client: [
@@ -3084,6 +3082,8 @@ notify pgrst, 'reload schema';`;
         '<button type="button" class="btn btn-sm" data-action="use-current-location">Usar mi ubicación</button>' +
         '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(item, item.island)) + '" data-address-map target="_blank" rel="noopener">Ver en GRAFCAN ↗</a></div>' +
         '<p class="hint" role="status" data-address-status></p><button type="button" class="btn btn-primary btn-sm" data-address-result hidden></button>' +
+        (type === 'work' ? '<label class="work-location-choice"><input type="checkbox" name="separateAddress"' + (item.separateAddress ? ' checked' : '') + '> Esta obra tiene una dirección distinta a la del cliente</label>' : '') +
+        ((type === 'work' || type === 'lead' || type === 'client') ? '<small class="hint">La dirección compartida se actualiza al guardar en las fichas vinculadas.</small>' : '') +
         '<small class="hint">Direcciones: <a href="https://www.scne.es/productos.html#CartoCiudad" target="_blank" rel="noopener">CartoCiudad (CC BY 4.0)</a> e ISTAC. Mapa: GRAFCAN.</small></div>';
     }).join('') + '</div>';
     if (!coordinates.length) return markup;
@@ -3653,13 +3653,41 @@ notify pgrst, 'reload schema';`;
     const item = record || {};
     return { island: item.island || '', address: item.address || '', latitude: item.latitude == null ? '' : item.latitude, longitude: item.longitude == null ? '' : item.longitude };
   }
-  function leadClientValues(lead) {
-    const item = lead || {};
-    return { name: item.name || '', company: item.company || item.name || '', phone: item.phone || '', email: item.email || '', island: item.island || '', address: item.address || '', latitude: item.latitude == null ? '' : item.latitude, longitude: item.longitude == null ? '' : item.longitude, notes: item.notes || '' };
+  function sharedContactValues(record) {
+    const item = record || {};
+    const keys = ['name', 'company', 'phone', 'email', 'taxId', 'notes', ...CONTACT_FIELDS.map(([key]) => key)];
+    return Object.fromEntries(keys.map(key => [key, item[key] ?? '']));
   }
-  function clientLeadValues(client) {
-    const item = client || {};
-    return { name: item.name || '', company: item.company || '', phone: item.phone || '', email: item.email || '', island: item.island || '', address: item.address || '', latitude: item.latitude == null ? '' : item.latitude, longitude: item.longitude == null ? '' : item.longitude, notes: item.notes || '' };
+  function locationChanged(previous, next) {
+    const before = locationValues(previous);
+    const after = locationValues(next);
+    return Object.keys(after).some(field => !sameLocationValue(field, before[field], after[field]));
+  }
+  function syncSharedLocation(target, previous, next, time) {
+    if (!locationChanged(previous, next)) return false;
+    return syncChangedFields(target, locationValues(target), locationValues(next), time);
+  }
+  function clientForLead(lead) {
+    return data.clients.find(item => item.id === lead.clientId) ||
+      data.clients.find(item => item.sourceLeadId === lead.id) || null;
+  }
+  function leadsForClient(client) {
+    return data.leads.filter(lead => clientForLead(lead)?.id === client.id);
+  }
+  function worksForClient(client) {
+    const leads = leadsForClient(client);
+    return data.works.filter(work => work.clientId === client.id || (!work.clientId &&
+      leads.some(lead => work.id === lead.workId || work.sourceLeadId === lead.id)));
+  }
+  function syncLocationFromWork(work, previous, time) {
+    if (work.separateAddress || (previous && previous.clientId !== work.clientId)) return false;
+    const client = data.clients.find(item => item.id === work.clientId);
+    if (!client) return false;
+    const before = previous && !previous.separateAddress ? previous : client;
+    const previousClient = clone(client);
+    if (!locationChanged(before, work)) return false;
+    const updatedClient = syncSharedLocation(client, before, work, time);
+    return syncClientRelatedData(client, previousClient, time, { sourceWorkId: work.id, previousLocation: before }) || updatedClient;
   }
   function syncGeneratedValue(record, field, replacements, time) {
     if (!record) return false;
@@ -3740,22 +3768,6 @@ notify pgrst, 'reload schema';`;
     });
     const oldClientId = previous.clientId || '';
     const nextClientId = work.clientId || '';
-    if (oldClientId && oldClientId === nextClientId) {
-      const previousLocation = locationValues(previous);
-      const nextLocation = locationValues(work);
-      const changedLocation = {};
-      Object.keys(nextLocation).forEach(field => {
-        if (!sameLinkedValue(field, previousLocation[field], nextLocation[field])) changedLocation[field] = nextLocation[field];
-      });
-      const client = data.clients.find(item => item.id === nextClientId);
-      if (client && Object.keys(changedLocation).length) {
-        const previousClient = clone(client);
-        if (syncLinkedFields(client, previousLocation, changedLocation, time, false)) {
-          changed = true;
-          changed = syncClientRelatedData(client, previousClient, time) || changed;
-        }
-      }
-    }
     if (oldClientId !== nextClientId) {
       const previousClient = data.clients.find(item => item.id === oldClientId);
       const nextClient = data.clients.find(item => item.id === nextClientId);
@@ -3778,65 +3790,48 @@ notify pgrst, 'reload schema';`;
     }
     return changed;
   }
-  function leadLocationTargets(lead) {
-    if (!lead) return { client: null, works: [], related: [] };
-    const client = data.clients.find(item => item.id === lead.clientId) || data.clients.find(item => item.sourceLeadId === lead.id) || null;
-    const works = data.works.filter(item => item.id === lead.workId || item.sourceLeadId === lead.id || (client && item.clientId === client.id));
-    const related = (client ? [client] : []).concat(works);
-    return { client, works, related: Array.from(new Map(related.map(item => [item.id, item])).values()) };
-  }
-  function syncLeadRelatedData(lead, previous, time, force) {
-    if (!lead || (!previous && !force)) return 0;
-    const targets = leadLocationTargets(lead);
+  function syncLeadRelatedData(lead, previous, time) {
+    const client = clientForLead(lead);
     let changed = false;
-    let previousClient = null;
-    if (targets.client) {
-      previousClient = clone(targets.client);
-      changed = previous
-        ? syncChangedFields(targets.client, leadClientValues(previous), leadClientValues(lead), time) || changed
-        : syncLinkedFields(targets.client, leadClientValues(null), leadClientValues(lead), time, force) || changed;
-      changed = syncClientGeneratedTitles(targets.client, previousClient, time) || changed;
-      data.events.filter(event => event.clientId === targets.client.id && !event.workId).forEach(event => {
-        changed = syncLinkedFields(event, locationValues(previousClient), locationValues(targets.client), time, force) || changed;
-      });
+    if (client) {
+      const previousClient = clone(client);
+      const before = sharedContactValues(previous);
+      const after = sharedContactValues(lead);
+      before.company ||= before.name;
+      after.company ||= after.name;
+      changed = syncChangedFields(client, before, after, time);
+      changed = syncSharedLocation(client, previous, lead, time) || changed;
+      changed = syncClientRelatedData(client, previousClient, time, { sourceLeadId: lead.id, previousLocation: previous }) || changed;
     }
-    targets.works.forEach(work => {
+    const works = client ? worksForClient(client) : data.works.filter(work => !work.clientId &&
+      (work.id === lead.workId || work.sourceLeadId === lead.id));
+    works.forEach(work => {
       const previousWork = clone(work);
-      const previousValues = Object.assign({}, locationValues(previous), { budget: num(previous && previous.value) });
-      const nextValues = Object.assign({}, locationValues(lead), { budget: num(lead.value) });
-      if (work.budgetSourceQuoteId || (force && !num(lead.value))) { delete previousValues.budget; delete nextValues.budget; }
-      changed = syncLinkedFields(work, previousValues, nextValues, time, force) || changed;
-      if (previous) changed = syncLeadDefaultWorkName(work, previous, lead, time) || changed;
+      if (!client && !work.separateAddress) changed = syncSharedLocation(work, previous, lead, time) || changed;
+      if (!work.budgetSourceQuoteId && !sameLinkedValue('budget', previous.value, lead.value)) {
+        changed = syncLinkedFields(work, { budget: num(previous.value) }, { budget: num(lead.value) }, time, false) || changed;
+      }
+      changed = syncLeadDefaultWorkName(work, previous, lead, time) || changed;
       changed = syncWorkRelatedData(work, previousWork, time) || changed;
     });
     return changed;
   }
-  function syncLeadLocationNow(id) {
-    const lead = data.leads.find(item => item.id === id);
-    if (!lead) return;
-    const targets = leadLocationTargets(lead);
-    if (!targets.related.length) return toast('Este lead aún no está vinculado a un cliente u obra.', 'bad');
+  function syncClientRelatedData(client, previous, time, { sourceWorkId, sourceLeadId, previousLocation = previous } = {}) {
     let changed = false;
-    if (!commitChange(() => { changed = syncLeadRelatedData(lead, null, nowIso(), true); })) return;
-    renderDetail('lead', id);
-    toast(changed ? 'Datos del lead sincronizados con el cliente y las obras.' : 'El cliente y las obras ya tenían estos datos.', 'good');
-  }
-  function syncClientRelatedData(client, previous, time) {
-    if (!client || !previous) return false;
-    let changed = false;
-    data.leads.filter(lead => lead.id === client.sourceLeadId || lead.clientId === client.id).forEach(lead => {
-      changed = syncChangedFields(lead, clientLeadValues(previous), clientLeadValues(client), time) || changed;
+    leadsForClient(client).filter(lead => lead.id !== sourceLeadId).forEach(lead => {
+      changed = syncChangedFields(lead, sharedContactValues(previous), sharedContactValues(client), time) || changed;
+      changed = syncSharedLocation(lead, previousLocation, client, time) || changed;
     });
-    const previousLocation = locationValues(previous);
+    const previousClientLocation = locationValues(previous);
     const nextLocation = locationValues(client);
-    data.works.filter(work => work.clientId === client.id).forEach(work => {
+    worksForClient(client).filter(work => work.id !== sourceWorkId).forEach(work => {
       const previousWork = clone(work);
-      changed = syncLinkedFields(work, previousLocation, nextLocation, time, false) || changed;
+      if (!work.separateAddress) changed = syncSharedLocation(work, previousLocation, client, time) || changed;
       changed = syncClientDefaultWorkName(work, previous, client, time) || changed;
       changed = syncWorkRelatedData(work, previousWork, time) || changed;
     });
     data.events.filter(event => event.clientId === client.id && !event.workId).forEach(event => {
-      changed = syncLinkedFields(event, previousLocation, nextLocation, time, false) || changed;
+      changed = syncLinkedFields(event, previousClientLocation, nextLocation, time, false) || changed;
     });
     changed = syncClientGeneratedTitles(client, previous, time) || changed;
     return changed;
@@ -3968,11 +3963,14 @@ notify pgrst, 'reload schema';`;
       }
       const phone = phoneDigits(values.phone);
       if (phone.length >= 9 && phone !== phoneDigits(previousRecord?.phone)) {
-        const duplicates = [...data.leads, ...data.clients].filter(row => row.id !== id && phoneDigits(row.phone) === phone);
+        const linkedClient = previousRecord && (type === 'client' ? previousRecord : clientForLead(previousRecord));
+        const linkedIds = new Set([id, linkedClient?.id, ...(linkedClient ? leadsForClient(linkedClient).map(lead => lead.id) : [])]);
+        const duplicates = [...data.leads, ...data.clients].filter(row => !linkedIds.has(row.id) && phoneDigits(row.phone) === phone);
         if (duplicates.length && !confirm('El teléfono ya figura en ' + duplicates.map(row => row.company || row.name).join(', ') + '. ¿Guardar de todos modos?')) return;
       }
     }
     if (type === 'work') {
+      values.separateAddress = form.elements.namedItem('separateAddress').checked;
       if (previousRecord?.delivery?.act) { values.status = 'Entregada'; values.progress = 100; }
       else if (values.status === 'Entregada') {
         toast('Abre Entrega y conformidad en la ficha de la obra para registrar la entrega.', 'bad');
@@ -3986,19 +3984,24 @@ notify pgrst, 'reload schema';`;
         if (sameLocationValue(field, previousRecord[field], values[field])) values[field] = '';
       });
     }
-    if (type === 'work' && !id) {
+    if (type === 'work' && (!previousRecord || previousRecord.clientId !== values.clientId)) {
       const client = data.clients.find(item => item.id === values.clientId);
-      if (client && client.sourceLeadId) values.sourceLeadId = client.sourceLeadId;
+      values.sourceLeadId = client?.sourceLeadId || '';
+      if (previousRecord && !values.separateAddress) Object.assign(values, locationValues(client));
+      if (!previousRecord && client && !values.address && !siteCoordinates(values) && !values.separateAddress) {
+        Object.assign(values, locationValues(client));
+      }
     }
     let linkedDataUpdated = false;
     if (!commitChange(() => {
       if (id) {
         data[collection][index] = Object.assign({}, data[collection][index], values, { updatedAt: time });
-        if (type === 'lead') linkedDataUpdated = syncLeadRelatedData(data.leads[index], previousRecord, time, false) || linkedDataUpdated;
+        if (type === 'lead') linkedDataUpdated = syncLeadRelatedData(data.leads[index], previousRecord, time) || linkedDataUpdated;
         if (type === 'client') linkedDataUpdated = syncClientRelatedData(data.clients[index], previousRecord, time) || linkedDataUpdated;
         if (type === 'work') {
           if (!sameLinkedValue('budget', previousRecord.budget, data.works[index].budget)) data.works[index].budgetSourceQuoteId = '';
           linkedDataUpdated = syncWorkRelatedData(data.works[index], previousRecord, time) || linkedDataUpdated;
+          linkedDataUpdated = syncLocationFromWork(data.works[index], previousRecord, time) || linkedDataUpdated;
         }
         if (type === 'quote') {
           const current = data.quotes[index];
@@ -4009,7 +4012,11 @@ notify pgrst, 'reload schema';`;
           linkedDataUpdated = syncQuoteRelatedData(current, previousRecord, time) || linkedDataUpdated;
         }
       }
-      else data[collection].unshift(Object.assign({ id: savedId, createdAt: time, updatedAt: time }, values));
+      else {
+        const created = Object.assign({ id: savedId, createdAt: time, updatedAt: time }, values);
+        data[collection].unshift(created);
+        if (type === 'work') linkedDataUpdated = syncLocationFromWork(created, null, time);
+      }
     })) return;
     $('#modal-root').innerHTML = '';
     if (type === 'quote') {
@@ -4017,8 +4024,8 @@ notify pgrst, 'reload schema';`;
     }
     const destination = { lead: 'leads', client: 'clients', work: 'works', task: 'tasks', quote: 'quotes', invoice: 'finance', expense: 'finance', event: 'agenda', document: 'documents', team: 'settings', payment: 'finance' }[type] || view;
     if (type === 'team') settingsTab = 'equipo';
-    setView(destination);
-    renderDetail(type, savedId);
+    setView(form.dataset.returnToWork ? 'works' : destination);
+    renderDetail(form.dataset.returnToWork ? 'work' : type, form.dataset.returnToWork || savedId);
     toast((id ? 'Cambios guardados' : 'Registro creado') + ' correctamente.' + (linkedDataUpdated ? ' Los datos relacionados también se actualizaron.' : ''), 'good');
   }
 
@@ -4049,7 +4056,7 @@ notify pgrst, 'reload schema';`;
     if (lead.clientId) { setView('clients'); renderDetail('client', lead.clientId); return; }
     const time = nowIso();
     const client = { id: uid(), name: lead.name || '', company: lead.company || lead.name || '', phone: lead.phone || '', email: lead.email || '', island: lead.island || '', address: lead.address || '', latitude: lead.latitude == null ? '' : lead.latitude, longitude: lead.longitude == null ? '' : lead.longitude, notes: lead.notes || '', createdAt: time, updatedAt: time, sourceLeadId: lead.id };
-    for (const [key] of CONTACT_FIELDS) if (lead[key]) client[key] = lead[key];
+    for (const key of ['taxId', ...CONTACT_FIELDS.map(([field]) => field)]) if (lead[key]) client[key] = lead[key];
     const work = createWork ? { id: uid(), name: lead.company ? 'Obra · ' + lead.company : 'Nueva obra · ' + lead.name, clientId: client.id, island: lead.island || '', address: lead.address || '', latitude: lead.latitude == null ? '' : lead.latitude, longitude: lead.longitude == null ? '' : lead.longitude, status: 'Pendiente', budget: num(lead.value), progress: 0, notes: 'Creada desde el lead. Completa dirección, fechas y alcance.', createdAt: time, updatedAt: time, sourceLeadId: lead.id } : null;
     if (!commitChange(() => {
       data.clients.unshift(client);
@@ -4162,9 +4169,11 @@ notify pgrst, 'reload schema';`;
     const relatedClient = data.clients.find(item => item.id === relatedClientId);
     const source = relatedWork || relatedClient;
     if (!source) return;
+    const resetSharedAddress = type === 'work' && form.dataset.id && changedName === 'clientId' &&
+      !form.elements.namedItem('separateAddress').checked;
     ['island', 'address', 'latitude', 'longitude'].forEach(name => {
       const input = $('[name="' + name + '"]', form);
-      if (!input || (input.value && input.dataset.inherited !== 'true')) return;
+      if (!input || (!resetSharedAddress && input.value && input.dataset.inherited !== 'true')) return;
       const value = source[name];
       input.value = value == null ? '' : String(value);
       input.dataset.inherited = 'true';
@@ -4768,7 +4777,11 @@ notify pgrst, 'reload schema';`;
       void pickFormLocation(target, action === 'use-current-location');
       return;
     }
-    if (action === 'sync-lead-location') { syncLeadLocationNow(target.dataset.id); return; }
+    if (action === 'edit-work-contact') {
+      openForm('client', target.dataset.id);
+      $('#entity-form').dataset.returnToWork = target.dataset.workId;
+      return;
+    }
     if (action === 'solar-config') { openSolarConfig(target.dataset.id); return; }
     if (action === 'solar-download') { downloadSolarResult(target.dataset.id); return; }
     if (action === 'preview-customer-document') { openCustomerDocument(target.dataset.type, target.dataset.id); return; }
