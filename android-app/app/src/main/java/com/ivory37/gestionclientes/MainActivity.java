@@ -21,6 +21,7 @@ import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.view.Gravity;
+import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -58,9 +59,12 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_PICK_FILE = 4101;
     private static final int REQUEST_SAVE_FILE = 4102;
     private static final int REQUEST_POST_NOTIFICATIONS = 4103;
+    private static final int REQUEST_LOCATION = 4104;
     private static final int MAX_DOWNLOAD_BYTES = 12 * 1024 * 1024;
 
     private WebView webView;
+    private GeolocationPermissions.Callback locationCallback;
+    private String locationOrigin;
     private View loadingOverlay;
     private ValueCallback<Uri[]> fileChooserCallback;
     private byte[] pendingSaveBytes;
@@ -125,8 +129,7 @@ public final class MainActivity extends Activity {
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        // Internet solo se usa para la sincronización opcional con Supabase; los assets siguen siendo locales.
-        settings.setGeolocationEnabled(false);
+        settings.setGeolocationEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             settings.setSafeBrowsingEnabled(true);
@@ -193,6 +196,28 @@ public final class MainActivity extends Activity {
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                if (!isLocationOrigin(origin) || locationCallback != null) {
+                    callback.invoke(origin, false, false);
+                    return;
+                }
+                if (hasLocationPermission()) {
+                    callback.invoke(origin, true, false);
+                    return;
+                }
+                locationOrigin = origin;
+                locationCallback = callback;
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION}, REQUEST_LOCATION);
+            }
+
+            @Override
+            public void onGeolocationPermissionsHidePrompt() {
+                locationCallback = null;
+                locationOrigin = null;
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
@@ -415,9 +440,29 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private boolean hasLocationPermission() {
+        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean isLocationOrigin(String origin) {
+        String current = webView == null ? null : webView.getUrl();
+        if (current == null) return false;
+        Uri page = Uri.parse(current);
+        return (isLocalPage(page) && ("https://" + LOCAL_HOST).equals(origin))
+                || (isHostedApp(page) && ("https://" + HOSTED_HOST).equals(origin));
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_LOCATION && locationCallback != null) {
+            GeolocationPermissions.Callback callback = locationCallback;
+            String origin = locationOrigin;
+            locationCallback = null;
+            locationOrigin = null;
+            callback.invoke(origin, isLocationOrigin(origin) && hasLocationPermission(), false);
+        }
         if (requestCode == REQUEST_POST_NOTIFICATIONS) {
             getSharedPreferences("android_bridge", MODE_PRIVATE).edit().putBoolean("notification_requested", true).apply();
             Toast.makeText(this, notificationsEnabled() ? "Recordatorios activados." : "Permiso de notificaciones denegado.", Toast.LENGTH_LONG).show();

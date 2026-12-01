@@ -1990,8 +1990,6 @@ notify pgrst, 'reload schema';`;
     const relatedWork = isWork ? item : (isClient || isLead) ? null : data.works.find(work => work.id === item.workId);
     const clientId = isClient ? item.id : item.clientId || (relatedWork && relatedWork.clientId) || '';
     const client = isLead ? item : data.clients.find(record => record.id === clientId);
-    if (isClient && !siteAddress(item, null, item) && !siteCoordinates(item) && !item.island && !whatsappUrl(item.phone, '')) return '';
-    if (isLead && !item.address && !siteCoordinates(item) && !item.island && !whatsappUrl(item.phone, '')) return '';
     const address = siteAddress(item, relatedWork, client);
     const island = siteIsland(item, relatedWork, client);
     const coords = siteCoordinates(item) || siteCoordinates(relatedWork) || siteCoordinates(client);
@@ -2007,7 +2005,8 @@ notify pgrst, 'reload schema';`;
     const activityId = isVisit ? (relatedWork ? relatedWork.id : clientId) : item.id;
     const logNotice = whatsappLink && activityId
       ? '<button type="button" class="btn btn-sm" data-action="log-whatsapp-notice" data-type="' + esc(activityType) + '" data-id="' + esc(activityId) + '" data-message="' + esc(message) + '">Marcar WhatsApp como enviado</button>' : '';
-    const mapActions = '<div class="location-actions">' + (address || coords ? '<a class="btn btn-primary btn-sm" href="' + esc(directionsUrl(mapRecord, address, island)) + '" target="_blank" rel="noopener">' + directionsLabel + '</a>' : '<span class="muted small">Añade la dirección o las coordenadas para abrir una ruta.</span>') + '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(mapRecord, island)) + '" target="_blank" rel="noopener">Abrir GRAFCAN ↗</a>' + (client && client.phone ? '<a class="btn btn-sm" href="tel:' + esc(client.phone.replace(/[^\d+]/g, '')) + '">Llamar</a>' : '') + (whatsappLink ? '<a class="btn btn-sm" href="' + esc(whatsappLink) + '" target="_blank" rel="noopener">' + esc(isLead ? notifyLabel : notifyLabel + ' por WhatsApp') + '</a>' : '') + logNotice + (client && client.email ? '<a class="btn btn-sm" href="mailto:' + esc(client.email) + '?subject=' + encodeURIComponent(isVisit ? 'Visita · ' + (item.title || destination) : isLead ? 'Coordinar visita · ' + (item.company || item.name || destination) : 'Llegada · ' + (item.name || destination)) + '&body=' + encodeURIComponent(message) + '">Correo</a>' : '') + '</div>';
+    const editAddress = '<button type="button" class="btn btn-sm" data-action="edit-location" data-type="' + esc(type) + '" data-id="' + esc(item.id) + '">' + (item.address ? 'Cambiar dirección' : 'Añadir dirección') + '</button>';
+    const mapActions = '<div class="location-actions">' + editAddress + (address || coords ? '<a class="btn btn-primary btn-sm" href="' + esc(directionsUrl(mapRecord, address, island)) + '" target="_blank" rel="noopener">' + directionsLabel + '</a>' : '<span class="muted small">Añade la dirección o las coordenadas para abrir una ruta.</span>') + '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(mapRecord, island)) + '" target="_blank" rel="noopener">Abrir GRAFCAN ↗</a>' + (client && client.phone ? '<a class="btn btn-sm" href="tel:' + esc(client.phone.replace(/[^\d+]/g, '')) + '">Llamar</a>' : '') + (whatsappLink ? '<a class="btn btn-sm" href="' + esc(whatsappLink) + '" target="_blank" rel="noopener">' + esc(isLead ? notifyLabel : notifyLabel + ' por WhatsApp') + '</a>' : '') + logNotice + (client && client.email ? '<a class="btn btn-sm" href="mailto:' + esc(client.email) + '?subject=' + encodeURIComponent(isVisit ? 'Visita · ' + (item.title || destination) : isLead ? 'Coordinar visita · ' + (item.company || item.name || destination) : 'Llegada · ' + (item.name || destination)) + '&body=' + encodeURIComponent(message) + '">Correo</a>' : '') + '</div>';
     const locationText = [address, island, coords ? coords[0].toFixed(6) + ', ' + coords[1].toFixed(6) : ''].filter(Boolean).join(' · ');
     const note = coords ? 'Punto guardado en la ficha.' : island ? 'Mapa centrado en ' + island + '. Guarda las coordenadas para fijar el punto exacto.' : 'Completa la dirección o la isla para localizar el sitio.';
     const leadTargets = isLead ? leadLocationTargets(item) : null;
@@ -3077,11 +3076,106 @@ notify pgrst, 'reload schema';`;
     const fields = Array.isArray(specs) ? specs : FIELDS[type] || [];
     const coordinates = fields.filter(spec => ['latitude', 'longitude'].includes(spec[0]));
     const standard = fields.filter(spec => !['latitude', 'longitude'].includes(spec[0]));
-    const markup = '<div class="fields">' + standard.map(spec => fieldMarkup(spec, item[spec[0]])).join('') + '</div>';
+    const markup = '<div class="fields">' + standard.map(spec => {
+      const field = fieldMarkup(spec, item[spec[0]]);
+      if (spec[0] !== 'address' || !coordinates.length) return field;
+      return '<div class="address-picker full">' + field + '<div class="location-actions">' +
+        '<button type="button" class="btn btn-sm" data-action="lookup-address">Buscar dirección</button>' +
+        '<button type="button" class="btn btn-sm" data-action="use-current-location">Usar mi ubicación</button>' +
+        '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(item, item.island)) + '" data-address-map target="_blank" rel="noopener">Ver en GRAFCAN ↗</a></div>' +
+        '<p class="hint" role="status" data-address-status></p><button type="button" class="btn btn-primary btn-sm" data-address-result hidden></button>' +
+        '<small class="hint">Direcciones: <a href="https://www.scne.es/productos.html#CartoCiudad" target="_blank" rel="noopener">CartoCiudad (CC BY 4.0)</a> e ISTAC. Mapa: GRAFCAN.</small></div>';
+    }).join('') + '</div>';
     if (!coordinates.length) return markup;
     const hasCoordinates = coordinates.some(spec => item[spec[0]] != null && item[spec[0]] !== '');
     const title = hasCoordinates ? 'Coordenadas guardadas · ajustar manualmente' : 'Ajustar ubicación manualmente (opcional)';
-    return markup + '<details class="manual-coordinates"><summary>' + title + '</summary><p class="hint">La dirección se intenta localizar automáticamente. Rellena estas coordenadas solo si necesitas fijar con precisión el punto del mapa.</p><div class="fields">' + coordinates.map(spec => fieldMarkup(spec, item[spec[0]])).join('') + '</div></details>';
+    return markup + '<details class="manual-coordinates"><summary>' + title + '</summary><p class="hint">Puedes ajustar el punto del mapa escribiendo sus coordenadas.</p><div class="fields">' + coordinates.map(spec => fieldMarkup(spec, item[spec[0]])).join('') + '</div></details>';
+  }
+
+  async function pickFormLocation(button, useGps) {
+    const form = button.form;
+    const container = button.closest('.address-picker');
+    if (!form || !container) return;
+    const address = form.elements.namedItem('address');
+    const latitude = form.elements.namedItem('latitude');
+    const longitude = form.elements.namedItem('longitude');
+    const island = form.elements.namedItem('island');
+    const status = $('[data-address-status]', container);
+    const resultButton = $('[data-address-result]', container);
+    const map = $('[data-address-map]', container);
+    const initialAddress = address.value;
+    const initialIsland = island?.value || '';
+    const initialPoint = [latitude.value, longitude.value];
+    const search = initialAddress.trim();
+    if (!useGps && !search) {
+      status.textContent = 'Escribe la calle, el número y el municipio para buscar.';
+      address.focus();
+      return;
+    }
+    const actions = $$('button[data-action]', container);
+    actions.forEach(control => { control.disabled = true; });
+    resultButton.hidden = true;
+    status.textContent = useGps ? 'Buscando tu ubicación…' : 'Buscando la dirección…';
+    function applyPoint(coords) {
+      [latitude, longitude].forEach((input, index) => {
+        input.value = coords[index].toFixed(6);
+        input.dataset.inherited = 'false';
+      });
+      form.dataset.confirmedAddress = address.value;
+      form.dataset.confirmedIsland = island?.value || '';
+      map.href = grafcanViewerUrl({ latitude: coords[0], longitude: coords[1] }, island?.value);
+    }
+    try {
+      if (useGps && !navigator.geolocation) throw new Error('La ubicación no está disponible en este dispositivo.');
+      const result = useGps ? await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(({ coords }) => resolve({
+          coords: [coords.latitude, coords.longitude], quality: 'precisión aproximada de ' + Math.round(coords.accuracy) + ' m'
+        }), error => reject(new Error(error.code === 1
+          ? 'Permite el acceso a la ubicación para usar el GPS.'
+          : 'No se pudo obtener tu ubicación. Puedes buscar la dirección o volver a intentarlo.')),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+      }) : await geocodeCanaryAddress(search, initialIsland);
+      if (useGps && !search) {
+        const [lat, lon] = result.coords;
+        const params = new URLSearchParams({ lat: lat.toFixed(5), lon: lon.toFixed(5) });
+        const nearby = await fetchGeocoderJson('https://www.cartociudad.es/geocoder/api/geocoder/reverseGeocode?' + params);
+        if (nearby?.type === 'portal' && nearby.address) {
+          const street = [nearby.tip_via, nearby.address, nearby.portalNumber].filter(Boolean).join(' ');
+          result.label = [street, nearby.muni].filter(Boolean).join(', ');
+        }
+      }
+      if (!form.isConnected) return;
+      if (address.value !== initialAddress || (island?.value || '') !== initialIsland ||
+          latitude.value !== initialPoint[0] || longitude.value !== initialPoint[1]) {
+        status.textContent = 'La ubicación de la ficha cambió. Vuelve a buscar para usar los datos actuales.';
+        return;
+      }
+      if (!siteCoordinates({ latitude: result.coords[0], longitude: result.coords[1] })) throw new Error('No se encontró un punto válido.');
+      map.href = grafcanViewerUrl({ latitude: result.coords[0], longitude: result.coords[1] }, initialIsland);
+      status.textContent = useGps ? 'Ubicación encontrada · ' + result.quality + (result.label ? '. Dirección cercana: ' + result.label + ' (comprueba el portal).' : '')
+        : result.label + ' · ' + result.quality + '. Puedes comprobar el punto en GRAFCAN.';
+      resultButton.textContent = useGps ? (result.label ? 'Añadir dirección y punto' : 'Añadir este punto') : 'Usar este resultado';
+      resultButton.hidden = false;
+      resultButton.onclick = () => {
+        if (address.value !== initialAddress || (island?.value || '') !== initialIsland ||
+            latitude.value !== initialPoint[0] || longitude.value !== initialPoint[1]) {
+          resultButton.hidden = true;
+          status.textContent = 'La ubicación de la ficha cambió. Vuelve a buscar.';
+          return;
+        }
+        if (useGps && !search && result.label) {
+          address.value = result.label;
+          address.dataset.inherited = 'false';
+        }
+        applyPoint(result.coords);
+        resultButton.hidden = true;
+        status.textContent = 'Punto añadido. Pulsa Guardar para conservarlo en la ficha.';
+      };
+    } catch (error) {
+      if (form.isConnected) status.textContent = error.message || 'No se pudo buscar la ubicación.';
+    } finally {
+      actions.forEach(control => { control.disabled = false; });
+    }
   }
 
   function quoteDefaultUnit(category) {
@@ -3885,7 +3979,8 @@ notify pgrst, 'reload schema';`;
         return;
       }
     }
-    if (previousRecord && ['lead', 'client', 'work', 'event'].includes(type)
+    const confirmedPoint = form.dataset.confirmedAddress === values.address && form.dataset.confirmedIsland === (values.island || '');
+    if (previousRecord && !confirmedPoint && ['lead', 'client', 'work', 'event'].includes(type)
       && (!sameLocationValue('address', previousRecord.address, values.address) || !sameLocationValue('island', previousRecord.island, values.island))) {
       ['latitude', 'longitude'].forEach(field => {
         if (sameLocationValue(field, previousRecord[field], values[field])) values[field] = '';
@@ -4664,6 +4759,15 @@ notify pgrst, 'reload schema';`;
     if (action === 'new-activity') { openActivityForm(target.dataset.type, target.dataset.id); return; }
     if (action === 'edit-activity') { openActivityForm('', '', target.dataset.id); return; }
     if (action === 'delete-activity') { deleteActivity(target.dataset.id); return; }
+    if (action === 'edit-location') {
+      openForm(target.dataset.type, target.dataset.id);
+      $('#f-address')?.focus();
+      return;
+    }
+    if (action === 'lookup-address' || action === 'use-current-location') {
+      void pickFormLocation(target, action === 'use-current-location');
+      return;
+    }
     if (action === 'sync-lead-location') { syncLeadLocationNow(target.dataset.id); return; }
     if (action === 'solar-config') { openSolarConfig(target.dataset.id); return; }
     if (action === 'solar-download') { downloadSolarResult(target.dataset.id); return; }
@@ -4928,6 +5032,11 @@ notify pgrst, 'reload schema';`;
       if (source) source.value = 'Coste manual editado en este presupuesto';
     }
     if (event.target.form && event.target.form.id === 'entity-form' && ['address', 'latitude', 'longitude'].includes(event.target.name)) {
+      if (event.target.name === 'address' && event.target.form.dataset.confirmedAddress !== undefined &&
+          event.target.value !== event.target.form.dataset.confirmedAddress) {
+        delete event.target.form.dataset.confirmedAddress;
+        ['latitude', 'longitude'].forEach(name => { event.target.form.elements.namedItem(name).value = ''; });
+      }
       event.target.dataset.inherited = 'false';
       if (event.target.name === 'address') ['latitude', 'longitude'].forEach(name => {
         const coordinate = $('[name="' + name + '"]', event.target.form);
@@ -4960,6 +5069,11 @@ notify pgrst, 'reload schema';`;
     if (event.target.id === 'island-filter') { islandFilter = event.target.value || 'all'; render(); }
     if (event.target.dataset.moveType) { moveRecord(event.target.dataset.moveType, event.target.dataset.id, event.target.value); return; }
     if (event.target.form && event.target.form.id === 'entity-form' && event.target.name === 'island') {
+      const form = event.target.form;
+      if (form.dataset.confirmedAddress !== undefined && event.target.value !== form.dataset.confirmedIsland) {
+        delete form.dataset.confirmedAddress;
+        ['latitude', 'longitude'].forEach(name => { form.elements.namedItem(name).value = ''; });
+      }
       event.target.dataset.inherited = 'false';
       ['latitude', 'longitude'].forEach(name => {
         const coordinate = $('[name="' + name + '"]', event.target.form);

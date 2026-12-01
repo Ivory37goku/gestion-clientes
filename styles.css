@@ -919,3 +919,9 @@ html[data-theme="light"] .quote-source-links a { color: var(--text); }
 .customer-document-lines td small { color:#496465; margin-bottom:3px; }
 .customer-document-lines td:last-child { font-weight:750; }
 .customer-document-summary { max-width:365px; margin:0 0 16px auto; }
+
+.address-picker { display:grid; gap:7px; grid-column:1/-1; }
+.address-picker [data-address-status] { margin:0; }
+.address-picker [data-address-status]:empty { display:none; }
+.address-picker [data-address-result] { justify-self:start; }
+.address-picker [data-address-result][hidden] { display:none; }
