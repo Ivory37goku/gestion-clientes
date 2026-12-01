@@ -1,6 +1,6 @@
 {
   "name": "gestion-clientes",
-  "version": "1.0.49",
+  "version": "1.0.50",
   "private": true,
   "description": "Gestión de clientes, leads, obras, tareas y finanzas.",
   "main": "desktop/main.cjs",

@@ -1,16 +1,16 @@
 'use strict';
 
-const CACHE = 'gestion-clientes-v57';
+const CACHE = 'gestion-clientes-v58';
 const ASSETS = [
   './',
   './index.html',
-  './core.js?v=1.0.49',
-  './delivery.js?v=1.0.49',
+  './core.js?v=1.0.50',
+  './delivery.js?v=1.0.50',
   './vendor/pdf-lib.min.js',
   './cliente.html',
   './privacidad-whatsapp.html',
-  './styles.css?v=1.0.49',
-  './app.js?v=1.0.49',
+  './styles.css?v=1.0.50',
+  './app.js?v=1.0.50',
   './manifest.json',
   './supabase-config.js',
   './vendor/supabase.js',
