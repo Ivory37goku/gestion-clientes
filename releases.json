@@ -14,6 +14,12 @@
           "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.52/gestion-clientes-1.0.52-android.apk"
         },
         {
+          "name": "gestion-clientes-1.0.52-linux-amd64.deb",
+          "state": "uploaded",
+          "size": 103656352,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.52/gestion-clientes-1.0.52-linux-amd64.deb"
+        },
+        {
           "name": "gestion-clientes-1.0.52-linux-x64.AppImage",
           "state": "uploaded",
           "size": 126216634,
