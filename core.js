@@ -198,6 +198,7 @@
         title: record.title || record.name || record.company || record.number || label });
     }
     for (const event of data.events) {
+      if (['Realizada', 'Cancelada'].includes(event.status)) continue;
       add('event', event, event.date, event.kind || 'Cita', event.time);
     }
     for (const work of data.works) {

@@ -747,6 +747,28 @@ notify pgrst, 'reload schema';`;
       '" data-status="' + (reopen ? 'Pendiente' : 'Hecha') + '">' + (reopen ? 'Reabrir tarea' : 'Marcar como hecha') + '</button>';
   }
 
+  function isEventOpen(event) { return !['Realizada', 'Cancelada'].includes(event.status); }
+
+  function nextWorkflowAction(type, item) {
+    if (type === 'event') return isEventOpen(item) ? 'Marcar como realizada' : 'Reabrir cita';
+    if (type === 'work') {
+      if (['Pendiente', 'Planificada'].includes(item.status)) return 'Iniciar instalación';
+      if (item.status === 'Pausada') return 'Reanudar instalación';
+      if (item.status === 'En curso') return 'Marcar instalación terminada';
+    }
+    if (type === 'quote' && item.status === 'Borrador') return 'Marcar como enviado';
+    if (type === 'quote' && item.status === 'Enviada') return 'Marcar como aceptado';
+    if (type === 'lead' && item.nextDate && !['Ganado', 'Perdido'].includes(item.stage)) return 'Marcar seguimiento hecho';
+    return '';
+  }
+
+  function workflowButton(type, item) {
+    const label = nextWorkflowAction(type, item);
+    return label ? '<button type="button" class="btn btn-sm" data-action="advance-workflow" data-type="' + esc(type) +
+      '" data-id="' + esc(item.id) + '" data-step="' + esc(label) + '">' + esc(label) + '</button>' : '';
+  }
+
+
   function badge(status) { return '<span class="badge ' + statusClass(status) + '">' + esc(status || 'Sin estado') + '</span>'; }
   function selected(arr, id, empty) {
     const found = arr.find(x => String(x.id) === String(id));
@@ -974,9 +996,9 @@ notify pgrst, 'reload schema';`;
     $('#today-label').textContent = new Date().toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
     const overdue = data.tasks.filter(t => isTaskOpen(t) && t.due && t.due < today).length;
     const leadsDue = data.leads.filter(l => l.stage !== 'Ganado' && l.stage !== 'Perdido' && l.nextDate && l.nextDate <= today).length;
-    const todayCount = data.tasks.filter(t => isTaskOpen(t) && t.due === today).length + data.events.filter(e => e.date === today).length + data.leads.filter(l => !['Ganado', 'Perdido'].includes(l.stage) && l.nextDate === today).length;
+    const todayCount = data.tasks.filter(t => isTaskOpen(t) && t.due === today).length + data.events.filter(e => isEventOpen(e) && e.date === today).length + data.leads.filter(l => !['Ganado', 'Perdido'].includes(l.stage) && l.nextDate === today).length;
     const incidentsDue = data.tasks.filter(t => t.category === 'Incidencia' && isTaskOpen(t)).length;
-    const visitsDue = data.events.filter(e => e.kind === 'Visita de obra' && e.date >= today).length;
+    const visitsDue = data.events.filter(e => isEventOpen(e) && e.kind === 'Visita de obra' && e.date >= today).length;
     $('#tasks-count').textContent = overdue ? String(overdue) : '';
     $('#leads-count').textContent = leadsDue ? String(leadsDue) : '';
     $('#agenda-count').textContent = String(upcomingCount() || '');
@@ -1161,7 +1183,7 @@ notify pgrst, 'reload schema';`;
     const staleCutoff = dateKey(new Date(Date.now() - 7 * 86400000));
     const staleLeads = data.leads.filter(l => !['Ganado', 'Perdido'].includes(l.stage) && !l.nextDate && String(l.updatedAt || l.createdAt || '').slice(0, 10) <= staleCutoff).map(l => ({ type: 'lead', id: l.id, rank: String(l.updatedAt || l.createdAt || '').slice(0, 10), title: l.name || l.company || 'Oportunidad sin seguimiento', detail: 'Lead sin próximo paso' + (l.island ? ' · ' + l.island : '') }));
     const urgentIncidents = data.tasks.filter(t => t.category === 'Incidencia' && isTaskOpen(t) && t.priority === 'Alta').map(t => ({ type: 'task', id: t.id, rank: t.due && t.due < today ? t.due : today, title: t.title || 'Incidencia urgente', detail: 'Incidencia de prioridad alta' + (t.due ? ' · vence ' + dateFmt(t.due) : '') }));
-    const events = data.events.filter(e => e.date === today).map(e => ({ type: 'event', id: e.id, rank: e.date + (e.time || ''), title: e.title || 'Cita de hoy', detail: [e.time, e.kind, workName(e.workId) || selected(data.clients, e.clientId), e.island].filter(Boolean).join(' · ') }));
+    const events = data.events.filter(e => isEventOpen(e) && e.date === today).map(e => ({ type: 'event', id: e.id, rank: e.date + (e.time || ''), title: e.title || 'Cita de hoy', detail: [e.time, e.kind, workName(e.workId) || selected(data.clients, e.clientId), e.island].filter(Boolean).join(' · ') }));
     const invoices = data.invoices.filter(i => outstanding(i) > 0 && i.due && i.due < today).map(i => ({ type: 'invoice', id: i.id, rank: i.due, title: i.title || 'Factura ' + i.number, detail: 'Factura vencida · ' + money(outstanding(i)) + ' pendiente' }));
     const dueWorks = data.works.filter(w => !['Terminada', 'Entregada', 'Cancelada'].includes(w.status) && w.end && w.end >= today && w.end <= dateKey(new Date(Date.now() + 7 * 86400000))).map(w => ({ type: 'work', id: w.id, rank: w.end, title: w.name, detail: 'Fecha de entrega · ' + dateFmt(w.end) }));
     const items = urgentIncidents.concat(tasks, leads, staleLeads, events, invoices, dueWorks).sort((a, b) => a.rank.localeCompare(b.rank)).slice(0, 6);
@@ -1210,7 +1232,7 @@ notify pgrst, 'reload schema';`;
     data.leads.forEach(l => {
       if (['Ganado', 'Perdido'].includes(l.stage) || (l.nextDate && l.nextDate > today)) return;
       const last = cqLastContact('lead', l);
-      const idle = cqDays(last?.date || l.createdAt); const late = l.nextDate && l.nextDate <= today ? cqDays(l.nextDate) : null;
+      const idle = cqDays([last?.date, l.lastFollowupAt, l.createdAt].filter(Boolean).sort().at(-1)?.slice(0, 10)); const late = l.nextDate && l.nextDate <= today ? cqDays(l.nextDate) : null;
       if (late === null && (idle === null || idle < 7)) return;
       const score = (late !== null ? 40 + late * 3 : 0) + Math.min(idle || 0, 30) + Math.min((Number(l.value) || 0) / 1000, 30) + (l.stage === 'Propuesta enviada' ? 25 : l.stage === 'Nuevo' ? 20 : 0);
       out.push({ lead: l, idle, late, last, score });
@@ -1306,14 +1328,14 @@ notify pgrst, 'reload schema';`;
     const day = myDayDate || today;
     const dayEnd = dateKey(new Date(new Date(day + 'T12:00:00').getTime() + 7 * 86400000));
     const tasks = data.tasks.filter(t => isTaskOpen(t) && t.due && t.due <= day).sort((a, b) => a.due.localeCompare(b.due));
-    const events = data.events.filter(e => e.date === day).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    const events = data.events.filter(e => isEventOpen(e) && e.date === day).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
     const leads = data.leads.filter(l => !['Ganado', 'Perdido'].includes(l.stage) && l.nextDate && l.nextDate <= day).sort((a, b) => a.nextDate.localeCompare(b.nextDate));
     const upcoming = data.tasks.filter(t => isTaskOpen(t) && t.due > day && t.due <= dayEnd).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 6);
     const items = tasks.map(t => ({ type: 'task', id: t.id, time: t.due, when: dateFmt(t.due), title: t.title, detail: (t.due < day ? 'Vencida' : 'Para esta fecha') + ' · ' + (workName(t.workId) || selected(data.clients, t.clientId) || 'Sin obra asignada'), status: t.status }))
-      .concat(events.map(e => ({ type: 'event', id: e.id, time: e.date + (e.time || '23:59'), when: e.time || 'Todo el día', title: e.title, detail: [e.kind, workName(e.workId) || selected(data.clients, e.clientId), e.island].filter(Boolean).join(' · '), status: e.kind || 'Cita' })))
-      .concat(leads.map(l => ({ type: 'lead', id: l.id, time: l.nextDate, when: dateFmt(l.nextDate), title: l.name || l.company || 'Seguimiento comercial', detail: 'Seguimiento ' + (l.nextDate < day ? 'atrasado' : 'pendiente') + (l.company && l.name ? ' · ' + l.company : '') + (l.island ? ' · ' + l.island : ''), status: l.stage })))
+      .concat(events.map(e => ({ type: 'event', id: e.id, time: e.date + (e.time || '23:59'), when: e.time || 'Todo el día', title: e.title, detail: [e.kind, workName(e.workId) || selected(data.clients, e.clientId), e.island].filter(Boolean).join(' · '), status: e.kind || 'Cita', action: workflowButton('event', e) })))
+      .concat(leads.map(l => ({ type: 'lead', id: l.id, time: l.nextDate, when: dateFmt(l.nextDate), title: l.name || l.company || 'Seguimiento comercial', detail: 'Seguimiento ' + (l.nextDate < day ? 'atrasado' : 'pendiente') + (l.company && l.name ? ' · ' + l.company : '') + (l.island ? ' · ' + l.island : ''), status: l.stage, action: workflowButton('lead', l) })))
       .sort((a, b) => String(a.time).localeCompare(String(b.time)));
-    const todayContent = items.length ? '<div class="list">' + items.map(x => row(x.title, x.detail, x.status, '<span class="row-date">' + esc(x.when) + '</span>' + (x.type === 'task' ? taskStatusButton(x.id, x.status) : ''), '', x.id, x.type)).join('') + '</div>' : '<div class="day-clear"><strong>Sin asuntos para esta fecha</strong><p>Elige otro día o programa una tarea, visita o seguimiento.</p>' + newBtn('task', 'Crear tarea') + '</div>';
+    const todayContent = items.length ? '<div class="list">' + items.map(x => row(x.title, x.detail, x.status, '<span class="row-date">' + esc(x.when) + '</span>' + (x.type === 'task' ? taskStatusButton(x.id, x.status) : x.action || ''), '', x.id, x.type)).join('') + '</div>' : '<div class="day-clear"><strong>Sin asuntos para esta fecha</strong><p>Elige otro día o programa una tarea, visita o seguimiento.</p>' + newBtn('task', 'Crear tarea') + '</div>';
     const upcomingContent = upcoming.length ? '<div class="list">' + upcoming.map(t => row(t.title, workName(t.workId) || selected(data.clients, t.clientId) || 'Sin obra asignada', t.status, '<span class="row-date">' + esc(dateFmt(t.due)) + '</span>' + taskStatusButton(t.id, t.status), '', t.id, 'task')).join('') + '</div>' : '<div class="activity-empty"><strong>Sin tareas para los próximos siete días</strong><p>Cuando añadas fechas límite, las verás aquí.</p></div>';
     const dayTitle = new Date(day + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const dateControls = '<div class="day-date-controls"><button class="btn btn-sm" data-action="myday-shift" data-delta="-1" aria-label="Día anterior">←</button><button class="btn btn-sm" data-action="myday-today">Hoy</button><strong>' + esc(dayTitle) + '</strong><button class="btn btn-sm" data-action="myday-shift" data-delta="1" aria-label="Día siguiente">→</button></div>';
@@ -1322,7 +1344,9 @@ notify pgrst, 'reload schema';`;
     const remindersToday = CORE.remindersForDay(extraItems, day);
     const remindersNext = extraItems.filter(item => item.date > day && item.date <= dayEnd);
     const reminderRows = [...remindersToday, ...remindersNext].map(item => row(item.title, item.label, '',
-      '<span class="row-date">' + esc(dateFmt(item.date)) + '</span>', '', item.id, item.type)).join('');
+      '<span class="row-date">' + esc(dateFmt(item.date)) + '</span>' +
+      (item.type === 'invoice' ? btn('Registrar cobro', 'payment', 'btn-sm', ' data-id="' + esc(item.id) + '"')
+        : workflowButton(item.type, data[TYPE_COLLECTION[item.type]].find(record => record.id === item.id))), '', item.id, item.type)).join('');
     const deadlines = reminderRows ? card('Presupuestos, instalaciones y cobros', '<div class="list">' + reminderRows + '</div>', 'Pendientes y próximos siete días') : '';
     return header('ORGANIZACIÓN PERSONAL', 'Mi día', 'Consulta lo urgente, planifica la semana y cambia de fecha para preparar el trabajo.', newBtn('task', 'Nueva tarea')) + dateControls + renderReminderSettings() + deadlines + renderCallQueue(leads) +
       '<div class="kpis">' + kpi('Asuntos pendientes', items.length, tasks.filter(t => t.due < day).length + ' tareas vencidas a esta fecha', '◉') + kpi('Citas', events.length, 'para el día seleccionado', '◷') + kpi('Seguimientos', leads.length, 'oportunidades pendientes', '✳') + kpi('Tareas próximos 7 días', upcoming.length, 'desde la fecha elegida', '☷') + '</div>' +
@@ -1348,10 +1372,10 @@ notify pgrst, 'reload schema';`;
       const message = 'Hola ' + (client && (client.name || client.company) || 'buenos días') + ', te confirmo la visita ' + (e.title ? '«' + e.title + '» ' : '') + 'para ' + dateFmt(e.date) + (e.time ? ' a las ' + e.time : '') + (address ? ' en ' + address : '') + '. · ' + (data.company.name || 'Tu empresa');
       const arrival = whatsappUrl(client && client.phone, message);
       const actions = (address || coords ? '<a class="btn btn-sm" href="' + esc(directionsUrl(mapRecord, address, island)) + '" target="_blank" rel="noopener">↗ Ruta</a>' : '') + '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(mapRecord, island)) + '" target="_blank" rel="noopener">GRAFCAN</a>' + (arrival ? '<a class="btn btn-sm" href="' + esc(arrival) + '" target="_blank" rel="noopener">Avisar</a>' : '') + '<button type="button" class="tiny-btn" data-action="edit" data-type="event" data-id="' + esc(e.id) + '">Editar</button>';
-      return '<div class="row-item visit-row"><span class="visit-date"><b>' + esc(dateFmt(e.date, { day: '2-digit' })) + '</b><small>' + esc(dateFmt(e.date, { month: 'short' })) + '</small></span><div class="row-main" data-action="detail" data-type="event" data-id="' + esc(e.id) + '"><div class="row-title">' + esc(e.title) + badge(e.date < today ? 'Realizada' : e.date === today ? 'Hoy' : 'Programada') + '</div><div class="row-sub">' + esc([e.time, workName(e.workId), client && (client.company || client.name), address, island, e.owner ? teamName(e.owner) : ''].filter(Boolean).join(' · ') || 'Sin obra ni cliente asociados') + '</div></div><div class="row-end row-quick-actions">' + actions + '</div></div>';
+      return '<div class="row-item visit-row"><span class="visit-date"><b>' + esc(dateFmt(e.date, { day: '2-digit' })) + '</b><small>' + esc(dateFmt(e.date, { month: 'short' })) + '</small></span><div class="row-main" data-action="detail" data-type="event" data-id="' + esc(e.id) + '"><div class="row-title">' + esc(e.title) + badge(!isEventOpen(e) ? e.status : e.date < today ? 'Pendiente de confirmar' : e.date === today ? 'Hoy' : 'Programada') + '</div><div class="row-sub">' + esc([e.time, workName(e.workId), client && (client.company || client.name), address, island, e.owner ? teamName(e.owner) : ''].filter(Boolean).join(' · ') || 'Sin obra ni cliente asociados') + '</div></div><div class="row-end row-quick-actions">' + actions + workflowButton('event', e) + '</div></div>';
     }).join('') + '</div>' : empty(searchText || islandFilter !== 'all' ? 'No hay visitas con estos filtros' : 'Aún no hay visitas programadas', searchText || islandFilter !== 'all' ? 'Cambia la búsqueda o selecciona otra isla.' : 'Añade una visita desde aquí y se vinculará a la agenda, el cliente y la obra.', 'event', 'Programar visita', ' data-kind="Visita de obra"');
     const toolbar = '<div class="toolbar"><div class="search"><input id="search-input" type="search" value="' + esc(searchText) + '" placeholder="Buscar visita, cliente u obra…" aria-label="Buscar visitas"></div><select id="island-filter" aria-label="Filtrar por isla">' + islandOptions(islandFilter) + '</select><span class="muted small">' + visits.length + (visits.length === 1 ? ' visita' : ' visitas') + '</span></div>';
-    const next = visits.filter(e => e.date >= today).length;
+    const next = visits.filter(e => isEventOpen(e) && e.date >= today).length;
     return header('TRABAJO EN CAMPO', 'Visitas', 'Planifica visitas de obra y consulta rápidamente a quién y dónde tienes que ir.', newBtn('event', 'Programar visita', ' data-kind="Visita de obra"')) +
       '<div class="kpis">' + kpi('Visitas próximas', next, 'incluye las de hoy', '⌖') + kpi('Obras activas', data.works.filter(w => w.status === 'En curso').length, 'con planificación en curso', '▦') + kpi('Equipo disponible', data.team.filter(p => p.active !== false).length, 'responsables registrados', '♧') + kpi('Clientes', data.clients.length, 'contactos en cartera', '♙') + '</div>' + card('Agenda de visitas', toolbar + list, 'Cada visita queda guardada también en la agenda general');
   }
@@ -1479,12 +1503,12 @@ notify pgrst, 'reload schema';`;
     const all = events.concat(tasks, leads).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
     const groups = new Map();
     all.forEach(x => { if (!groups.has(x.date)) groups.set(x.date, []); groups.get(x.date).push(x); });
-    const body = groups.size ? Array.from(groups, ([date, items]) => '<div class="agenda-date"><div class="date-block"><b>' + dateFmt(date, { day: '2-digit' }) + '</b><small>' + esc(dateFmt(date, { weekday: 'short' })) + '</small></div><div class="timeline">' + items.map(x => '<div class="timeline-entry"><div><strong>' + esc(x.title) + '</strong> ' + badge(x._kind === 'task' ? 'Tarea' : x._kind === 'lead' ? 'Lead' : (x.kind || 'Evento')) + '<div><span>' + esc((x.time ? x.time + ' · ' : '') + (workName(x.workId) || selected(data.clients, x.clientId) || x.notes || '')) + '</span></div></div><button class="tiny-btn" data-action="detail" data-type="' + x._kind + '" data-id="' + esc(x.id || x.linkId) + '">Abrir</button>' + (x._kind === 'task' ? taskStatusButton(x.linkId) : '') + '</div>').join('') + '</div></div>').join('') : empty('Agenda despejada', 'Añade una cita o programa un seguimiento y aparecerá aquí.', 'event', 'Crear cita');
+    const body = groups.size ? Array.from(groups, ([date, items]) => '<div class="agenda-date"><div class="date-block"><b>' + dateFmt(date, { day: '2-digit' }) + '</b><small>' + esc(dateFmt(date, { weekday: 'short' })) + '</small></div><div class="timeline">' + items.map(x => '<div class="timeline-entry"><div><strong>' + esc(x.title) + '</strong> ' + badge(x._kind === 'task' ? 'Tarea' : x._kind === 'lead' ? 'Lead' : (x.status === 'Realizada' || x.status === 'Cancelada' ? x.status : x.kind || 'Evento')) + '<div><span>' + esc((x.time ? x.time + ' · ' : '') + (workName(x.workId) || selected(data.clients, x.clientId) || x.notes || '')) + '</span></div></div><button class="tiny-btn" data-action="detail" data-type="' + x._kind + '" data-id="' + esc(x.id || x.linkId) + '">Abrir</button>' + (x._kind === 'task' ? taskStatusButton(x.linkId) : x._kind === 'event' ? workflowButton('event', x) : '') + '</div>').join('') + '</div></div>').join('') : empty('Agenda despejada', 'Añade una cita o programa un seguimiento y aparecerá aquí.', 'event', 'Crear cita');
     const monthLabel = monthFmt(agendaMonth);
     return header('PLANIFICACIÓN', 'Agenda', 'Citas, fechas de entrega, tareas y seguimientos comerciales.', newBtn('event', 'Nueva cita')) +
       '<section class="card"><div class="card-head"><div><h2>' + esc(monthLabel) + '</h2><p>Vista mensual de los próximos pasos</p></div><div class="head-actions"><button class="btn btn-sm" data-action="month-shift" data-delta="-1">←</button><button class="btn btn-sm" data-action="month-today">Hoy</button><button class="btn btn-sm" data-action="month-shift" data-delta="1">→</button></div></div>' + body + '</section>';
   }
-  function upcomingCount() { return data.events.filter(e => e.date >= today).length + data.tasks.filter(t => isTaskOpen(t) && t.due === today).length; }
+  function upcomingCount() { return data.events.filter(e => isEventOpen(e) && e.date >= today).length + data.tasks.filter(t => isTaskOpen(t) && t.due === today).length; }
 
   function renderReports() {
     const month = today.slice(0, 7);
@@ -3004,7 +3028,7 @@ notify pgrst, 'reload schema';`;
     const imagePreview = type === 'document' && /^image\/(jpeg|png|webp)$/.test(item.attachment?.type)
       ? '<img class="document-preview" alt="' + esc(item.attachment.name) + '" src="' + esc(attachmentImageUrl(item.attachment)) + '">' : '';
     const documentHeader = ['quote', 'invoice'].includes(type) ? documentBrandMarkup(type, item) : '';
-    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + contactBar + pinnedNote + temperatures + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + quoteInternal + imagePreview + relationships + '</div><div class="modal-foot"><div>' + extraActions + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
+    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + contactBar + pinnedNote + temperatures + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + quoteInternal + imagePreview + relationships + '</div><div class="modal-foot"><div>' + workflowButton(type, item) + extraActions + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
     $('#modal-root').innerHTML = modal;
     if (internalProfit) updateQuoteProfitSummary($('.quote-profit-summary', $('#modal-root')), quoteProfitStats(item.items, item.amount));
   }
@@ -3047,7 +3071,7 @@ notify pgrst, 'reload schema';`;
       ['title', 'Concepto del gasto', 'text', true], ['category', 'Categoría', 'select', false, ['Materiales', 'Personal', 'Transporte', 'Herramientas', 'Subcontrata', 'Suministros', 'Otros']], ['vendor', 'Proveedor', 'text'], ['date', 'Fecha', 'date'], ['amount', 'Importe (€)', 'number', true], ['workId', 'Obra relacionada', 'work'], ['paid', 'Estado de pago', 'select', false, ['Pendiente', 'Pagado']], ['notes', 'Notas', 'textarea', false, null, 'full']
     ],
     event: [
-      ['title', 'Título', 'text', true], ['date', 'Fecha', 'date', true], ['time', 'Hora', 'time'], ['kind', 'Tipo', 'select', false, ['Reunión', 'Llamada', 'Visita de obra', 'Instalación', 'Entrega', 'Otro']], ['owner', 'Responsable', 'team'], ['clientId', 'Cliente', 'client'], ['workId', 'Obra', 'work'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['notes', 'Notas', 'textarea', false, null, 'full']
+      ['title', 'Título', 'text', true], ['date', 'Fecha', 'date', true], ['time', 'Hora', 'time'], ['status', 'Estado de la cita', 'select', false, ['Pendiente', 'Realizada', 'Cancelada']], ['kind', 'Tipo', 'select', false, ['Reunión', 'Llamada', 'Visita de obra', 'Instalación', 'Entrega', 'Otro']], ['owner', 'Responsable', 'team'], ['clientId', 'Cliente', 'client'], ['workId', 'Obra', 'work'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['notes', 'Notas', 'textarea', false, null, 'full']
     ],
     document: [
       ['title', 'Nombre del documento', 'text', true], ['kind', 'Tipo', 'select', false, ['Contrato', 'Plano', 'Foto', 'Permiso', 'Acta', 'Factura', 'Otro']], ['clientId', 'Cliente', 'client'], ['workId', 'Obra relacionada', 'work'], ['notes', 'Notas', 'textarea', false, null, 'full']
@@ -4116,6 +4140,40 @@ notify pgrst, 'reload schema';`;
     }
   }
 
+  function applyWorkflowAction(target) {
+    const { type, id, step } = target.dataset;
+    const collection = TYPE_COLLECTION[type];
+    const record = collection && data[collection].find(item => item.id === id);
+    if (!record || step !== nextWorkflowAction(type, record)) return;
+    if (type === 'quote' && record.status === 'Borrador' && !confirmQuoteReview(record)) return;
+    const keepDetail = Boolean(target.closest('#modal-root'));
+    const time = nowIso();
+    if (!commitChange(() => {
+      if (type === 'event') record.status = isEventOpen(record) ? 'Realizada' : 'Pendiente';
+      if (type === 'work') {
+        record.status = record.status === 'En curso' ? 'Terminada' : 'En curso';
+        if (record.status === 'Terminada') record.progress = 100;
+      }
+      if (type === 'lead') {
+        record.nextDate = '';
+        record.lastFollowupAt = time;
+        if (record.stage === 'Nuevo') {
+          record.stage = 'Contactado';
+          if (!record.probability || +record.probability === defaultProbability('Nuevo')) record.probability = defaultProbability('Contactado');
+        }
+      }
+      if (type === 'quote') {
+        const previous = clone(record);
+        record.status = record.status === 'Borrador' ? 'Enviada' : 'Aceptada';
+        syncQuoteRelatedData(record, previous, time);
+      }
+      record.updatedAt = time;
+    })) return;
+    render();
+    if (keepDetail) renderDetail(type, id);
+    toast(type === 'lead' ? 'Seguimiento marcado como hecho.' : 'Estado actualizado: ' + record.status + '.', 'good');
+  }
+
   function advanceLead(id) {
     const lead = data.leads.find(x => x.id === id);
     if (!lead) return;
@@ -4816,6 +4874,7 @@ notify pgrst, 'reload schema';`;
     if (action === 'quote-to-invoice') { quoteToInvoice(target.dataset.id); return; }
     if (action === 'export-quote-materials') { exportQuoteMaterials(target.dataset.id); return; }
     if (action === 'payment') { openPayment(target.dataset.id); return; }
+    if (action === 'advance-workflow') { applyWorkflowAction(target); return; }
     if (action === 'toggle-task') {
       const t = data.tasks.find(x => x.id === target.dataset.id);
       const status = target.dataset.status;
