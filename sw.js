@@ -1,16 +1,16 @@
 'use strict';
 
-const CACHE = 'gestion-clientes-v56';
+const CACHE = 'gestion-clientes-v57';
 const ASSETS = [
   './',
   './index.html',
-  './core.js?v=1.0.48',
-  './delivery.js?v=1.0.48',
+  './core.js?v=1.0.49',
+  './delivery.js?v=1.0.49',
   './vendor/pdf-lib.min.js',
   './cliente.html',
   './privacidad-whatsapp.html',
-  './styles.css?v=1.0.48',
-  './app.js?v=1.0.48',
+  './styles.css?v=1.0.49',
+  './app.js?v=1.0.49',
   './manifest.json',
   './supabase-config.js',
   './vendor/supabase.js',
@@ -63,4 +63,9 @@ self.addEventListener('fetch', event => {
     if (response.ok) await cache.put(request, response.clone());
     return response;
   })());
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow(new URL('./?recordatorios=1', self.registration.scope).href));
 });

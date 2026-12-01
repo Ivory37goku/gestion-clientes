@@ -252,7 +252,7 @@ notify pgrst, 'reload schema';`;
   const uid = () => window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const nowIso = () => new Date().toISOString();
   const dateKey = (d) => { const x = d || new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
-  const today = dateKey();
+  let today = dateKey();
   const money = (v) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(Number(v) || 0);
   const parsedNumber = (v) => {
     let value = String(v == null ? '' : v).trim().replace(/[\s€]/g, '');
@@ -348,7 +348,7 @@ notify pgrst, 'reload schema';`;
   }
   restoreBridgeStorage();
   let data = load();
-  let view = storageRecoveryRequired ? 'settings' : 'dashboard';
+  let view = storageRecoveryRequired ? 'settings' : (new URLSearchParams(location.search).get('recordatorios') === '1' ? 'myday' : 'dashboard');
   let searchText = '';
   let filterValue = 'all';
   let supa = null;
@@ -411,6 +411,7 @@ notify pgrst, 'reload schema';`;
     try {
       localStorage.setItem(KEY, JSON.stringify(data));
       mirrorBridgeStorage();
+      queueReminderRefresh();
       $('#sync-label').textContent = 'Guardado en este dispositivo';
       $('#sync-pill').dataset.state = 'local';
       if (scheduleSync !== false && cloudUser) {
@@ -1113,7 +1114,7 @@ notify pgrst, 'reload schema';`;
     const hr = new Date().getHours(); const greet = hr < 13 ? 'Buenos días' : hr < 21 ? 'Buenas tardes' : 'Buenas noches';
     const who = (data.company.owner || '').trim().split(/\s+/)[0] || data.company.name || '';
     const overdueN = data.tasks.filter(t => isTaskOpen(t) && t.due && t.due < today).length;
-    const hero = '<section class="cmd-hero"><div class="cmd-copy"><p class="eyebrow">' + esc(new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })) + '</p><h1>' + greet + (who ? ', <span>' + esc(who) + '</span>' : '') + '</h1><p class="cmd-lead">' + (queue.length ? '<b>' + queue.length + '</b> ' + (queue.length === 1 ? 'contacto espera' : 'contactos esperan') + ' tu llamada' : 'No tienes contactos pendientes') + (overdueN ? ' · <b class="bad">' + overdueN + '</b> tareas vencidas' : '') + '.</p><div class="cmd-actions"><button class="btn btn-primary" data-view="cola">Contactar hoy</button>' + newBtn('lead', 'Nuevo lead') + newBtn('client', 'Nuevo cliente') + newBtn('quote', 'Nuevo presupuesto') + btn('Nueva tarea', 'new', '', ' data-type="task"') + btn('Nueva obra', 'new', '', ' data-type="work"') + '</div></div><div class="cmd-sun">' + cqArc(queue) + '<span>' + queue.length + ' en cola</span></div></section>';
+    const hero = '<section class="cmd-hero"><div class="cmd-copy"><p class="eyebrow">' + esc(new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })) + '</p><h1>' + greet + (who ? ', <span>' + esc(who) + '</span>' : '') + '</h1><p class="cmd-lead">' + (queue.length ? '<b>' + queue.length + '</b> ' + (queue.length === 1 ? 'contacto espera' : 'contactos esperan') + ' tu llamada' : 'No tienes contactos pendientes') + (overdueN ? ' · <b class="bad">' + overdueN + '</b> tareas vencidas' : '') + '.</p><div class="cmd-actions"><button class="btn btn-primary" data-view="cola">Contactar hoy</button>' + newBtn('lead', 'Nuevo lead') + newBtn('client', 'Nuevo cliente') + newBtn('quote', 'Nuevo presupuesto') + btn('Nueva tarea', 'new', '', ' data-type="task"') + btn('Nueva obra', 'new', '', ' data-type="work"') + '</div></div><div class="cmd-sun">' + cqArc(queue, true) + '<span>' + queue.length + ' en cola</span></div></section>';
     const kp = (label, val, sub, tone) => '<div class="cmd-kpi ' + tone + '"><span>' + esc(label) + '</span><strong>' + esc(String(val)) + '</strong><small>' + esc(sub) + '</small></div>';
     const kpis = '<div class="cmd-kpis">' + kp('Valor ponderado', money(weighted), openLeads.length + ' oportunidades abiertas', 'sun') + kp('Obras activas', activeWorks, data.works.length + ' registradas', 'sea') + kp('Pendiente de cobro', money(outstandingTotal), data.invoices.filter(i => outstanding(i) > 0).length + ' facturas abiertas', 'coral') + kp('Tareas abiertas', data.tasks.filter(t => isTaskOpen(t)).length, overdueN + ' vencidas', 'violet') + '</div>';
     const stageSum = (st) => data.leads.filter(l => l.stage === st).reduce((a, l) => a + num(l.value), 0);
@@ -1211,9 +1212,16 @@ notify pgrst, 'reload schema';`;
     return out.sort((a, b) => b.score - a.score);
   }
   const cqHeat = (q) => (q.late !== null && q.late > 2) || (q.idle || 0) > 14 ? 'hot' : ((q.late || 0) > 0 || (q.idle || 0) > 9) ? 'warm' : 'cool';
-  function cqArc(queue) {
-    const n = Math.min(queue.length, 12);
-    const dots = queue.slice(0, n).map((q, i) => { const a = Math.PI * (1 - (i + 1) / (n + 1)); return '<circle class="cq-dot ' + cqHeat(q) + '" cx="' + (120 + 100 * Math.cos(a)).toFixed(1) + '" cy="' + (120 - 100 * Math.sin(a)).toFixed(1) + '" r="5.5"/>'; }).join('');
+  function cqArc(queue, showEmptyMarkers = false) {
+    const tones = queue.slice(0, 12).map(cqHeat);
+    const decorative = showEmptyMarkers && tones.length === 0;
+    const markers = decorative ? ['hot', 'hot', 'warm', 'cool', 'cool'] : tones;
+    const dots = markers.map((tone, index) => {
+      const angle = Math.PI * (1 - (index + 1) / (markers.length + 1));
+      const x = (120 + 100 * Math.cos(angle)).toFixed(1);
+      const y = (120 - 100 * Math.sin(angle)).toFixed(1);
+      return '<circle class="cq-dot ' + tone + (decorative ? ' cq-dot-empty' : '') + '" cx="' + x + '" cy="' + y + '" r="5.5"/>';
+    }).join('');
     return '<svg class="cq-arc" viewBox="0 0 240 132" aria-hidden="true"><path class="cq-arc-track" d="M20 120A100 100 0 0 1 220 120"/><line class="cq-horizon" x1="4" y1="120" x2="236" y2="120"/>' + dots + '</svg>';
   }
   function cqReason(entry) {
@@ -1303,7 +1311,14 @@ notify pgrst, 'reload schema';`;
     const upcomingContent = upcoming.length ? '<div class="list">' + upcoming.map(t => row(t.title, workName(t.workId) || selected(data.clients, t.clientId) || 'Sin obra asignada', t.status, '<span class="row-date">' + esc(dateFmt(t.due)) + '</span>', '', t.id, 'task')).join('') + '</div>' : '<div class="activity-empty"><strong>Sin tareas para los próximos siete días</strong><p>Cuando añadas fechas límite, las verás aquí.</p></div>';
     const dayTitle = new Date(day + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const dateControls = '<div class="day-date-controls"><button class="btn btn-sm" data-action="myday-shift" data-delta="-1" aria-label="Día anterior">←</button><button class="btn btn-sm" data-action="myday-today">Hoy</button><strong>' + esc(dayTitle) + '</strong><button class="btn btn-sm" data-action="myday-shift" data-delta="1" aria-label="Día siguiente">→</button></div>';
-    return header('ORGANIZACIÓN PERSONAL', 'Mi día', 'Consulta lo urgente, planifica la semana y cambia de fecha para preparar el trabajo.', newBtn('task', 'Nueva tarea')) + dateControls + renderCallQueue(leads) +
+    const reminders = CORE.reminderItems(data, outstanding);
+    const extraItems = reminders.filter(item => ['quote', 'work', 'invoice'].includes(item.type));
+    const remindersToday = CORE.remindersForDay(extraItems, day);
+    const remindersNext = extraItems.filter(item => item.date > day && item.date <= dayEnd);
+    const reminderRows = [...remindersToday, ...remindersNext].map(item => row(item.title, item.label, '',
+      '<span class="row-date">' + esc(dateFmt(item.date)) + '</span>', '', item.id, item.type)).join('');
+    const deadlines = reminderRows ? card('Presupuestos, instalaciones y cobros', '<div class="list">' + reminderRows + '</div>', 'Pendientes y próximos siete días') : '';
+    return header('ORGANIZACIÓN PERSONAL', 'Mi día', 'Consulta lo urgente, planifica la semana y cambia de fecha para preparar el trabajo.', newBtn('task', 'Nueva tarea')) + dateControls + renderReminderSettings() + deadlines + renderCallQueue(leads) +
       '<div class="kpis">' + kpi('Asuntos pendientes', items.length, tasks.filter(t => t.due < day).length + ' tareas vencidas a esta fecha', '◉') + kpi('Citas', events.length, 'para el día seleccionado', '◷') + kpi('Seguimientos', leads.length, 'oportunidades pendientes', '✳') + kpi('Tareas próximos 7 días', upcoming.length, 'desde la fecha elegida', '☷') + '</div>' +
       '<div class="grid-2 day-grid">' + card('Pendientes · ' + dateFmt(day, { weekday: 'long', day: 'numeric', month: 'long' }), todayContent, items.length ? 'Ordenado por fecha y hora' : 'Sin pendientes') + card('Próximos siete días', upcomingContent, 'Planifica con margen', '<button class="text-link" data-view="agenda">Abrir agenda →</button>') + '</div>';
   }
@@ -1772,7 +1787,7 @@ notify pgrst, 'reload schema';`;
       version: 1,
       company: { name: data.company.name || 'Nuestra empresa', phone: data.company.phone || '', email: data.company.email || '', brand: { appName: brand.appName, primaryColor: brand.primaryColor, secondaryColor: brand.secondaryColor, monogram: brand.monogram, iconShape: brand.iconShape } },
       clientName: client && (client.name || client.company) || '',
-      quote: { title: quote.title || 'Propuesta de trabajo', number: quote.number || '', date: quote.date || '', validUntil: quote.validUntil || '', taxName: quote.taxName || 'IGIC', taxRate: num(quote.taxRate), amount: num(quote.amount), total: total(quote), clientTerms: quote.clientTerms || '', items: (Array.isArray(quote.items) ? quote.items : []).map(line => ({ category: line.category || 'Otros', description: line.description || '', quantity: num(line.quantity), unit: line.unit || 'ud', unitPrice: num(line.unitPrice), amount: quoteLineTotal(line) })) },
+      quote: { title: quote.title || 'Propuesta de trabajo', number: quote.number || '', date: quote.date || '', validUntil: quote.validUntil || '', taxName: quote.taxName || 'IGIC', taxRate: num(quote.taxRate), amount: num(quote.amount), total: total(quote), clientTerms: quote.clientTerms || '', items: (Array.isArray(quote.items) ? quote.items : []).map(line => ({ category: line.category || 'Otros', description: CORE.customerMaterialDescription(line.description) || line.category || 'Partida', quantity: num(line.quantity), unit: line.unit || 'ud', unitPrice: num(line.unitPrice), amount: quoteLineTotal(line) })) },
       solar: study ? { annualKwh: num(study.annualKwh), specificYield: num(study.specificYield), annualIrradiation: num(study.annualIrradiation), peakPower: num(study.config && study.config.peakPower), monthly: (study.monthly || []).map(row => ({ month: num(row.month), energyKwh: num(row.energyKwh) })) } : null
     };
   }
@@ -1983,8 +1998,6 @@ notify pgrst, 'reload schema';`;
     const relatedWork = isWork ? item : (isClient || isLead) ? null : data.works.find(work => work.id === item.workId);
     const clientId = isClient ? item.id : item.clientId || (relatedWork && relatedWork.clientId) || '';
     const client = isLead ? item : data.clients.find(record => record.id === clientId);
-    if (isClient && !siteAddress(item, null, item) && !siteCoordinates(item) && !item.island && !whatsappUrl(item.phone, '')) return '';
-    if (isLead && !item.address && !siteCoordinates(item) && !item.island && !whatsappUrl(item.phone, '')) return '';
     const address = siteAddress(item, relatedWork, client);
     const island = siteIsland(item, relatedWork, client);
     const coords = siteCoordinates(item) || siteCoordinates(relatedWork) || siteCoordinates(client);
@@ -2000,17 +2013,16 @@ notify pgrst, 'reload schema';`;
     const activityId = isVisit ? (relatedWork ? relatedWork.id : clientId) : item.id;
     const logNotice = whatsappLink && activityId
       ? '<button type="button" class="btn btn-sm" data-action="log-whatsapp-notice" data-type="' + esc(activityType) + '" data-id="' + esc(activityId) + '" data-message="' + esc(message) + '">Marcar WhatsApp como enviado</button>' : '';
-    const mapActions = '<div class="location-actions">' + (address || coords ? '<a class="btn btn-primary btn-sm" href="' + esc(directionsUrl(mapRecord, address, island)) + '" target="_blank" rel="noopener">' + directionsLabel + '</a>' : '<span class="muted small">Añade la dirección o las coordenadas para abrir una ruta.</span>') + '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(mapRecord, island)) + '" target="_blank" rel="noopener">Abrir GRAFCAN ↗</a>' + (client && client.phone ? '<a class="btn btn-sm" href="tel:' + esc(client.phone.replace(/[^\d+]/g, '')) + '">Llamar</a>' : '') + (whatsappLink ? '<a class="btn btn-sm" href="' + esc(whatsappLink) + '" target="_blank" rel="noopener">' + esc(isLead ? notifyLabel : notifyLabel + ' por WhatsApp') + '</a>' : '') + logNotice + (client && client.email ? '<a class="btn btn-sm" href="mailto:' + esc(client.email) + '?subject=' + encodeURIComponent(isVisit ? 'Visita · ' + (item.title || destination) : isLead ? 'Coordinar visita · ' + (item.company || item.name || destination) : 'Llegada · ' + (item.name || destination)) + '&body=' + encodeURIComponent(message) + '">Correo</a>' : '') + '</div>';
+    const editAddress = '<button type="button" class="btn btn-sm" data-action="edit-location" data-type="' + esc(type) + '" data-id="' + esc(item.id) + '">' + (item.address ? 'Cambiar dirección' : 'Añadir dirección') + '</button>';
+    const mapActions = '<div class="location-actions">' + editAddress + (address || coords ? '<a class="btn btn-primary btn-sm" href="' + esc(directionsUrl(mapRecord, address, island)) + '" target="_blank" rel="noopener">' + directionsLabel + '</a>' : '<span class="muted small">Añade la dirección o las coordenadas para abrir una ruta.</span>') + '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(mapRecord, island)) + '" target="_blank" rel="noopener">Abrir GRAFCAN ↗</a>' + (client && client.phone ? '<a class="btn btn-sm" href="tel:' + esc(client.phone.replace(/[^\d+]/g, '')) + '">Llamar</a>' : '') + (whatsappLink ? '<a class="btn btn-sm" href="' + esc(whatsappLink) + '" target="_blank" rel="noopener">' + esc(isLead ? notifyLabel : notifyLabel + ' por WhatsApp') + '</a>' : '') + logNotice + (client && client.email ? '<a class="btn btn-sm" href="mailto:' + esc(client.email) + '?subject=' + encodeURIComponent(isVisit ? 'Visita · ' + (item.title || destination) : isLead ? 'Coordinar visita · ' + (item.company || item.name || destination) : 'Llegada · ' + (item.name || destination)) + '&body=' + encodeURIComponent(message) + '">Correo</a>' : '') + '</div>';
     const locationText = [address, island, coords ? coords[0].toFixed(6) + ', ' + coords[1].toFixed(6) : ''].filter(Boolean).join(' · ');
     const note = coords ? 'Punto guardado en la ficha.' : island ? 'Mapa centrado en ' + island + '. Guarda las coordenadas para fijar el punto exacto.' : 'Completa la dirección o la isla para localizar el sitio.';
-    const leadTargets = isLead ? leadLocationTargets(item) : null;
-    const leadSyncAction = isLead && leadTargets && leadTargets.related.length && Object.values(leadClientValues(item)).some(value => value != null && value !== '')
-      ? '<button type="button" class="btn btn-sm" data-action="sync-lead-location" data-id="' + esc(item.id) + '">Sincronizar datos con cliente y obras</button>' : '';
-    const leadSyncNote = isLead && leadTargets && leadTargets.related.length ? ' Los cambios del lead se copian automáticamente a las fichas vinculadas; puedes forzar la sincronización con este botón.' : '';
+    const editContact = isWork && client
+      ? '<button type="button" class="btn btn-sm" data-action="edit-work-contact" data-id="' + esc(client.id) + '" data-work-id="' + esc(item.id) + '">Editar datos del cliente</button>' : '';
     const mapEmbed = window.AndroidBridge
       ? '<p class="location-map-note">En Android, abre GRAFCAN con el botón superior para mantener protegidos los datos de la aplicación.</p>'
       : '<iframe class="grafcan-frame" src="' + esc(grafcanViewerUrl(mapRecord, island)) + '" title="Mapa de GRAFCAN · ' + esc(destination) + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
-    return '<section class="location-panel"><div class="location-panel-head"><div><p class="eyebrow">UBICACIÓN Y CONTACTO</p><h3>' + esc(destination) + '</h3><p>' + esc(locationText || note) + '</p></div>' + (client ? '<span class="badge">' + esc(client.company || client.name || 'Cliente') + '</span>' : '') + '</div>' + mapActions + (leadSyncAction ? '<div class="location-actions location-sync-actions">' + leadSyncAction + '</div>' : '') + mapEmbed + '<p class="location-note">' + esc(note) + ' Los enlaces de ruta y aviso se abren en la aplicación correspondiente; el WhatsApp queda preparado para que lo revises y lo envíes.' + esc(leadSyncNote) + '</p></section>';
+    return '<section class="location-panel"><div class="location-panel-head"><div><p class="eyebrow">UBICACIÓN Y CONTACTO</p><h3>' + esc(destination) + '</h3><p>' + esc(locationText || note) + '</p></div>' + (client ? '<span class="badge">' + esc(client.company || client.name || 'Cliente') + '</span>' : '') + '</div>' + mapActions + (editContact ? '<div class="location-actions">' + editContact + '</div>' : '') + mapEmbed + '<p class="location-note">' + esc(note) + ' Los enlaces de ruta y aviso se abren en la aplicación correspondiente; el WhatsApp queda preparado para que lo revises y lo envíes.' + '</p></section>';
   }
 
   function renderSolarStudyPanel(work, workId) {
@@ -2959,7 +2971,8 @@ notify pgrst, 'reload schema';`;
     const quoteInvoiceAction = type !== 'quote' ? '' : linkedInvoice
       ? '<button type="button" class="btn btn-primary btn-sm" data-action="detail" data-type="invoice" data-id="' + esc(linkedInvoice.id) + '">Abrir factura</button>'
       : item.status !== 'Rechazada' ? '<button type="button" class="btn btn-primary btn-sm" data-action="quote-to-invoice" data-id="' + esc(id) + '">Crear factura</button>' : '';
-    const extraActions = type === 'lead' && !item.clientId && item.stage !== 'Perdido' ? '<button type="button" class="btn btn-primary btn-sm" data-action="convert-lead" data-id="' + esc(id) + '">Pasar a cliente</button>' : type === 'quote' ? '<button class="btn btn-sm" data-action="print-quote" data-id="' + esc(id) + '">Imprimir / guardar PDF</button><button type="button" class="btn btn-sm" data-action="share-quote" data-id="' + esc(id) + '">Vista de cliente / compartir</button>' + quoteInvoiceAction : type === 'document' ? documentAction(item) : type === 'invoice' ? '<button type="button" class="btn btn-sm" data-action="invoice-attachment" data-id="' + esc(id) + '">Adjuntar justificante</button><button class="btn btn-sm" data-action="print">Imprimir / guardar PDF</button>' + (outstanding(item) > 0 ? '<button class="btn btn-primary btn-sm" data-action="payment" data-id="' + esc(id) + '">Registrar cobro</button>' : '') : '';
+    const documentActionButton = '<button type="button" class="btn btn-sm" data-action="preview-customer-document" data-type="' + esc(type) + '" data-id="' + esc(id) + '">Vista de cliente / compartir PDF</button>';
+    const extraActions = type === 'lead' && !item.clientId && item.stage !== 'Perdido' ? '<button type="button" class="btn btn-primary btn-sm" data-action="convert-lead" data-id="' + esc(id) + '">Pasar a cliente</button>' : type === 'quote' ? documentActionButton + quoteInvoiceAction : type === 'document' ? documentAction(item) : type === 'invoice' ? '<button type="button" class="btn btn-sm" data-action="invoice-attachment" data-id="' + esc(id) + '">Adjuntar justificante</button>' + documentActionButton + (outstanding(item) > 0 ? '<button class="btn btn-primary btn-sm" data-action="payment" data-id="' + esc(id) + '">Registrar cobro</button>' : '') : '';
     const breakdown = type === 'quote' ? quoteBreakdown(item) : type === 'invoice' && Array.isArray(item.items) && item.items.length ? quoteBreakdown(item) : '';
     const materialsMarkup = type === 'quote' ? quoteMaterialsMarkup(item) : '';
     const quoteInternal = type === 'quote' ? quoteRevisionMarkup(item) + quoteActualCostMarkup(item) : '';
@@ -3006,7 +3019,7 @@ notify pgrst, 'reload schema';`;
 
   const FIELDS = {
     lead: [
-      ['name', 'Nombre de contacto', 'text', true], ['company', 'Empresa', 'text'], ['phone', 'Teléfono', 'tel'], ['email', 'Correo', 'email'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['source', 'Origen', 'select', false, ['Recomendación', 'Web', 'Llamada', 'Redes sociales', 'Visita', 'Otro']], ['stage', 'Estado del lead', 'select', false, STATUS.lead], ['value', 'Valor estimado (€)', 'number'], ['probability', 'Probabilidad (%)', 'number'], ['nextDate', 'Próximo seguimiento', 'date'], ['owner', 'Responsable', 'team'], ['notes', 'Notas', 'textarea', false, null, 'full'],
+      ['name', 'Nombre de contacto', 'text', true], ['company', 'Empresa', 'text'], ['taxId', 'CIF / NIF', 'text'], ['phone', 'Teléfono', 'tel'], ['email', 'Correo', 'email'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['source', 'Origen', 'select', false, ['Recomendación', 'Web', 'Llamada', 'Redes sociales', 'Visita', 'Otro']], ['stage', 'Estado del lead', 'select', false, STATUS.lead], ['value', 'Valor estimado (€)', 'number'], ['probability', 'Probabilidad (%)', 'number'], ['nextDate', 'Próximo seguimiento', 'date'], ['owner', 'Responsable', 'team'], ['notes', 'Notas', 'textarea', false, null, 'full'],
       ...CONTACT_FIELDS, ['temperature', 'Temperatura', 'select', false, ['', ...LEAD_TEMPERATURES]]
     ],
     client: [
@@ -3020,7 +3033,7 @@ notify pgrst, 'reload schema';`;
       ['title', 'Tarea', 'text', true], ['category', 'Tipo de seguimiento', 'select', false, TASK_CATEGORIES], ['workId', 'Obra relacionada', 'work'], ['clientId', 'Cliente', 'client'], ['due', 'Fecha límite', 'date'], ['priority', 'Prioridad', 'select', false, ['Alta', 'Media', 'Baja']], ['status', 'Estado', 'select', false, STATUS.task], ['owner', 'Responsable', 'team'], ['description', 'Descripción', 'textarea', false, null, 'full']
     ],
     quote: [
-      ['title', 'Concepto / asunto', 'text', true], ['number', 'Número de presupuesto', 'text'], ['clientId', 'Cliente', 'client', true], ['workId', 'Obra relacionada', 'work'], ['date', 'Fecha', 'date'], ['validUntil', 'Válido hasta', 'date'], ['taxRate', 'IGIC (%)', 'number'], ['status', 'Estado', 'select', false, STATUS.quote], ['clientTerms', 'Condiciones visibles para el cliente', 'textarea', false, null, 'full'], ['notes', 'Notas internas (no visibles al cliente)', 'textarea', false, null, 'full']
+      ['title', 'Concepto / asunto', 'text', true], ['number', 'Número de presupuesto', 'text'], ['clientId', 'Cliente', 'client', true], ['workId', 'Obra relacionada', 'work'], ['date', 'Fecha', 'date'], ['validUntil', 'Válido hasta', 'date'], ['sendBy', 'Recordarme enviar el presupuesto el', 'date'], ['taxRate', 'IGIC (%)', 'number'], ['status', 'Estado', 'select', false, STATUS.quote], ['clientTerms', 'Condiciones visibles para el cliente', 'textarea', false, null, 'full'], ['notes', 'Notas internas (no visibles al cliente)', 'textarea', false, null, 'full']
     ],
     invoice: [
       ['title', 'Concepto / asunto', 'text', true], ['number', 'Número de factura', 'text'], ['clientId', 'Cliente', 'client', true], ['workId', 'Obra relacionada', 'work'], ['date', 'Fecha de emisión', 'date'], ['due', 'Fecha de vencimiento', 'date'], ['amount', 'Base imponible (€)', 'number', true], ['taxRate', 'IGIC (%)', 'number'], ['status', 'Estado', 'select', false, STATUS.invoice], ['notes', 'Detalle', 'textarea', false, null, 'full']
@@ -3029,7 +3042,7 @@ notify pgrst, 'reload schema';`;
       ['title', 'Concepto del gasto', 'text', true], ['category', 'Categoría', 'select', false, ['Materiales', 'Personal', 'Transporte', 'Herramientas', 'Subcontrata', 'Suministros', 'Otros']], ['vendor', 'Proveedor', 'text'], ['date', 'Fecha', 'date'], ['amount', 'Importe (€)', 'number', true], ['workId', 'Obra relacionada', 'work'], ['paid', 'Estado de pago', 'select', false, ['Pendiente', 'Pagado']], ['notes', 'Notas', 'textarea', false, null, 'full']
     ],
     event: [
-      ['title', 'Título', 'text', true], ['date', 'Fecha', 'date', true], ['time', 'Hora', 'time'], ['kind', 'Tipo', 'select', false, ['Reunión', 'Llamada', 'Visita de obra', 'Entrega', 'Otro']], ['owner', 'Responsable', 'team'], ['clientId', 'Cliente', 'client'], ['workId', 'Obra', 'work'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['notes', 'Notas', 'textarea', false, null, 'full']
+      ['title', 'Título', 'text', true], ['date', 'Fecha', 'date', true], ['time', 'Hora', 'time'], ['kind', 'Tipo', 'select', false, ['Reunión', 'Llamada', 'Visita de obra', 'Instalación', 'Entrega', 'Otro']], ['owner', 'Responsable', 'team'], ['clientId', 'Cliente', 'client'], ['workId', 'Obra', 'work'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['notes', 'Notas', 'textarea', false, null, 'full']
     ],
     document: [
       ['title', 'Nombre del documento', 'text', true], ['kind', 'Tipo', 'select', false, ['Contrato', 'Plano', 'Foto', 'Permiso', 'Acta', 'Factura', 'Otro']], ['clientId', 'Cliente', 'client'], ['workId', 'Obra relacionada', 'work'], ['notes', 'Notas', 'textarea', false, null, 'full']
@@ -3069,11 +3082,108 @@ notify pgrst, 'reload schema';`;
     const fields = Array.isArray(specs) ? specs : FIELDS[type] || [];
     const coordinates = fields.filter(spec => ['latitude', 'longitude'].includes(spec[0]));
     const standard = fields.filter(spec => !['latitude', 'longitude'].includes(spec[0]));
-    const markup = '<div class="fields">' + standard.map(spec => fieldMarkup(spec, item[spec[0]])).join('') + '</div>';
+    const markup = '<div class="fields">' + standard.map(spec => {
+      const field = fieldMarkup(spec, item[spec[0]]);
+      if (spec[0] !== 'address' || !coordinates.length) return field;
+      return '<div class="address-picker full">' + field + '<div class="location-actions">' +
+        '<button type="button" class="btn btn-sm" data-action="lookup-address">Buscar dirección</button>' +
+        '<button type="button" class="btn btn-sm" data-action="use-current-location">Usar mi ubicación</button>' +
+        '<a class="btn btn-sm" href="' + esc(grafcanViewerUrl(item, item.island)) + '" data-address-map target="_blank" rel="noopener">Ver en GRAFCAN ↗</a></div>' +
+        '<p class="hint" role="status" data-address-status></p><button type="button" class="btn btn-primary btn-sm" data-address-result hidden></button>' +
+        (type === 'work' ? '<label class="work-location-choice"><input type="checkbox" name="separateAddress"' + (item.separateAddress ? ' checked' : '') + '> Esta obra tiene una dirección distinta a la del cliente</label>' : '') +
+        ((type === 'work' || type === 'lead' || type === 'client') ? '<small class="hint">La dirección compartida se actualiza al guardar en las fichas vinculadas.</small>' : '') +
+        '<small class="hint">Direcciones: <a href="https://www.scne.es/productos.html#CartoCiudad" target="_blank" rel="noopener">CartoCiudad (CC BY 4.0)</a> e ISTAC. Mapa: GRAFCAN.</small></div>';
+    }).join('') + '</div>';
     if (!coordinates.length) return markup;
     const hasCoordinates = coordinates.some(spec => item[spec[0]] != null && item[spec[0]] !== '');
     const title = hasCoordinates ? 'Coordenadas guardadas · ajustar manualmente' : 'Ajustar ubicación manualmente (opcional)';
-    return markup + '<details class="manual-coordinates"><summary>' + title + '</summary><p class="hint">La dirección se intenta localizar automáticamente. Rellena estas coordenadas solo si necesitas fijar con precisión el punto del mapa.</p><div class="fields">' + coordinates.map(spec => fieldMarkup(spec, item[spec[0]])).join('') + '</div></details>';
+    return markup + '<details class="manual-coordinates"><summary>' + title + '</summary><p class="hint">Puedes ajustar el punto del mapa escribiendo sus coordenadas.</p><div class="fields">' + coordinates.map(spec => fieldMarkup(spec, item[spec[0]])).join('') + '</div></details>';
+  }
+
+  async function pickFormLocation(button, useGps) {
+    const form = button.form;
+    const container = button.closest('.address-picker');
+    if (!form || !container) return;
+    const address = form.elements.namedItem('address');
+    const latitude = form.elements.namedItem('latitude');
+    const longitude = form.elements.namedItem('longitude');
+    const island = form.elements.namedItem('island');
+    const status = $('[data-address-status]', container);
+    const resultButton = $('[data-address-result]', container);
+    const map = $('[data-address-map]', container);
+    const initialAddress = address.value;
+    const initialIsland = island?.value || '';
+    const initialPoint = [latitude.value, longitude.value];
+    const search = initialAddress.trim();
+    if (!useGps && !search) {
+      status.textContent = 'Escribe la calle, el número y el municipio para buscar.';
+      address.focus();
+      return;
+    }
+    const actions = $$('button[data-action]', container);
+    actions.forEach(control => { control.disabled = true; });
+    resultButton.hidden = true;
+    status.textContent = useGps ? 'Buscando tu ubicación…' : 'Buscando la dirección…';
+    function applyPoint(coords) {
+      [latitude, longitude].forEach((input, index) => {
+        input.value = coords[index].toFixed(6);
+        input.dataset.inherited = 'false';
+      });
+      form.dataset.confirmedAddress = address.value;
+      form.dataset.confirmedIsland = island?.value || '';
+      map.href = grafcanViewerUrl({ latitude: coords[0], longitude: coords[1] }, island?.value);
+    }
+    try {
+      if (useGps && !navigator.geolocation) throw new Error('La ubicación no está disponible en este dispositivo.');
+      const result = useGps ? await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(({ coords }) => resolve({
+          coords: [coords.latitude, coords.longitude], quality: 'precisión aproximada de ' + Math.round(coords.accuracy) + ' m'
+        }), error => reject(new Error(error.code === 1
+          ? 'Permite el acceso a la ubicación para usar el GPS.'
+          : 'No se pudo obtener tu ubicación. Puedes buscar la dirección o volver a intentarlo.')),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+      }) : await geocodeCanaryAddress(search, initialIsland);
+      if (useGps && !search) {
+        const [lat, lon] = result.coords;
+        const params = new URLSearchParams({ lat: lat.toFixed(5), lon: lon.toFixed(5) });
+        const nearby = await fetchGeocoderJson('https://www.cartociudad.es/geocoder/api/geocoder/reverseGeocode?' + params);
+        if (nearby?.type === 'portal' && nearby.address) {
+          const street = [nearby.tip_via, nearby.address, nearby.portalNumber].filter(Boolean).join(' ');
+          result.label = [street, nearby.muni].filter(Boolean).join(', ');
+        }
+      }
+      if (!form.isConnected) return;
+      if (address.value !== initialAddress || (island?.value || '') !== initialIsland ||
+          latitude.value !== initialPoint[0] || longitude.value !== initialPoint[1]) {
+        status.textContent = 'La ubicación de la ficha cambió. Vuelve a buscar para usar los datos actuales.';
+        return;
+      }
+      if (!siteCoordinates({ latitude: result.coords[0], longitude: result.coords[1] })) throw new Error('No se encontró un punto válido.');
+      map.href = grafcanViewerUrl({ latitude: result.coords[0], longitude: result.coords[1] }, initialIsland);
+      status.textContent = useGps ? 'Ubicación encontrada · ' + result.quality + (result.label ? '. Dirección cercana: ' + result.label + ' (comprueba el portal).' : '')
+        : result.label + ' · ' + result.quality + '. Puedes comprobar el punto en GRAFCAN.';
+      resultButton.textContent = useGps ? (result.label ? 'Añadir dirección y punto' : 'Añadir este punto') : 'Usar este resultado';
+      resultButton.hidden = false;
+      resultButton.onclick = () => {
+        if (address.value !== initialAddress || (island?.value || '') !== initialIsland ||
+            latitude.value !== initialPoint[0] || longitude.value !== initialPoint[1]) {
+          resultButton.hidden = true;
+          status.textContent = 'La ubicación de la ficha cambió. Vuelve a buscar.';
+          return;
+        }
+        if (useGps && !search && result.label) {
+          address.value = result.label;
+          address.dataset.inherited = 'false';
+        }
+        applyPoint(result.coords);
+        resultButton.hidden = true;
+        status.textContent = 'Punto añadido. Pulsa Guardar para conservarlo en la ficha.';
+      };
+    } catch (error) {
+      if (form.isConnected) status.textContent = error.message || 'No se pudo buscar la ubicación.';
+    } finally {
+      actions.forEach(control => { control.disabled = false; });
+    }
   }
 
   function quoteDefaultUnit(category) {
@@ -3173,7 +3283,7 @@ notify pgrst, 'reload schema';`;
 
   function quoteFormMarkup(item) {
     const fields = FIELDS.quote;
-    const basic = ['clientId', 'title', 'workId'].map(name => fields.find(field => field[0] === name));
+    const basic = ['clientId', 'title', 'workId', 'sendBy'].map(name => fields.find(field => field[0] === name));
     const options = fields.filter(field => !basic.includes(field));
     return '<section aria-labelledby="quote-client-heading"><h3 id="quote-client-heading">1. Cliente y trabajo</h3>' +
       formFieldsMarkup('quote', item, basic) + '</section>' +
@@ -3551,13 +3661,41 @@ notify pgrst, 'reload schema';`;
     const item = record || {};
     return { island: item.island || '', address: item.address || '', latitude: item.latitude == null ? '' : item.latitude, longitude: item.longitude == null ? '' : item.longitude };
   }
-  function leadClientValues(lead) {
-    const item = lead || {};
-    return { name: item.name || '', company: item.company || item.name || '', phone: item.phone || '', email: item.email || '', island: item.island || '', address: item.address || '', latitude: item.latitude == null ? '' : item.latitude, longitude: item.longitude == null ? '' : item.longitude, notes: item.notes || '' };
+  function sharedContactValues(record) {
+    const item = record || {};
+    const keys = ['name', 'company', 'phone', 'email', 'taxId', 'notes', ...CONTACT_FIELDS.map(([key]) => key)];
+    return Object.fromEntries(keys.map(key => [key, item[key] ?? '']));
   }
-  function clientLeadValues(client) {
-    const item = client || {};
-    return { name: item.name || '', company: item.company || '', phone: item.phone || '', email: item.email || '', island: item.island || '', address: item.address || '', latitude: item.latitude == null ? '' : item.latitude, longitude: item.longitude == null ? '' : item.longitude, notes: item.notes || '' };
+  function locationChanged(previous, next) {
+    const before = locationValues(previous);
+    const after = locationValues(next);
+    return Object.keys(after).some(field => !sameLocationValue(field, before[field], after[field]));
+  }
+  function syncSharedLocation(target, previous, next, time) {
+    if (!locationChanged(previous, next)) return false;
+    return syncChangedFields(target, locationValues(target), locationValues(next), time);
+  }
+  function clientForLead(lead) {
+    return data.clients.find(item => item.id === lead.clientId) ||
+      data.clients.find(item => item.sourceLeadId === lead.id) || null;
+  }
+  function leadsForClient(client) {
+    return data.leads.filter(lead => clientForLead(lead)?.id === client.id);
+  }
+  function worksForClient(client) {
+    const leads = leadsForClient(client);
+    return data.works.filter(work => work.clientId === client.id || (!work.clientId &&
+      leads.some(lead => work.id === lead.workId || work.sourceLeadId === lead.id)));
+  }
+  function syncLocationFromWork(work, previous, time) {
+    if (work.separateAddress || (previous && previous.clientId !== work.clientId)) return false;
+    const client = data.clients.find(item => item.id === work.clientId);
+    if (!client) return false;
+    const before = previous && !previous.separateAddress ? previous : client;
+    const previousClient = clone(client);
+    if (!locationChanged(before, work)) return false;
+    const updatedClient = syncSharedLocation(client, before, work, time);
+    return syncClientRelatedData(client, previousClient, time, { sourceWorkId: work.id, previousLocation: before }) || updatedClient;
   }
   function syncGeneratedValue(record, field, replacements, time) {
     if (!record) return false;
@@ -3638,22 +3776,6 @@ notify pgrst, 'reload schema';`;
     });
     const oldClientId = previous.clientId || '';
     const nextClientId = work.clientId || '';
-    if (oldClientId && oldClientId === nextClientId) {
-      const previousLocation = locationValues(previous);
-      const nextLocation = locationValues(work);
-      const changedLocation = {};
-      Object.keys(nextLocation).forEach(field => {
-        if (!sameLinkedValue(field, previousLocation[field], nextLocation[field])) changedLocation[field] = nextLocation[field];
-      });
-      const client = data.clients.find(item => item.id === nextClientId);
-      if (client && Object.keys(changedLocation).length) {
-        const previousClient = clone(client);
-        if (syncLinkedFields(client, previousLocation, changedLocation, time, false)) {
-          changed = true;
-          changed = syncClientRelatedData(client, previousClient, time) || changed;
-        }
-      }
-    }
     if (oldClientId !== nextClientId) {
       const previousClient = data.clients.find(item => item.id === oldClientId);
       const nextClient = data.clients.find(item => item.id === nextClientId);
@@ -3676,65 +3798,48 @@ notify pgrst, 'reload schema';`;
     }
     return changed;
   }
-  function leadLocationTargets(lead) {
-    if (!lead) return { client: null, works: [], related: [] };
-    const client = data.clients.find(item => item.id === lead.clientId) || data.clients.find(item => item.sourceLeadId === lead.id) || null;
-    const works = data.works.filter(item => item.id === lead.workId || item.sourceLeadId === lead.id || (client && item.clientId === client.id));
-    const related = (client ? [client] : []).concat(works);
-    return { client, works, related: Array.from(new Map(related.map(item => [item.id, item])).values()) };
-  }
-  function syncLeadRelatedData(lead, previous, time, force) {
-    if (!lead || (!previous && !force)) return 0;
-    const targets = leadLocationTargets(lead);
+  function syncLeadRelatedData(lead, previous, time) {
+    const client = clientForLead(lead);
     let changed = false;
-    let previousClient = null;
-    if (targets.client) {
-      previousClient = clone(targets.client);
-      changed = previous
-        ? syncChangedFields(targets.client, leadClientValues(previous), leadClientValues(lead), time) || changed
-        : syncLinkedFields(targets.client, leadClientValues(null), leadClientValues(lead), time, force) || changed;
-      changed = syncClientGeneratedTitles(targets.client, previousClient, time) || changed;
-      data.events.filter(event => event.clientId === targets.client.id && !event.workId).forEach(event => {
-        changed = syncLinkedFields(event, locationValues(previousClient), locationValues(targets.client), time, force) || changed;
-      });
+    if (client) {
+      const previousClient = clone(client);
+      const before = sharedContactValues(previous);
+      const after = sharedContactValues(lead);
+      before.company ||= before.name;
+      after.company ||= after.name;
+      changed = syncChangedFields(client, before, after, time);
+      changed = syncSharedLocation(client, previous, lead, time) || changed;
+      changed = syncClientRelatedData(client, previousClient, time, { sourceLeadId: lead.id, previousLocation: previous }) || changed;
     }
-    targets.works.forEach(work => {
+    const works = client ? worksForClient(client) : data.works.filter(work => !work.clientId &&
+      (work.id === lead.workId || work.sourceLeadId === lead.id));
+    works.forEach(work => {
       const previousWork = clone(work);
-      const previousValues = Object.assign({}, locationValues(previous), { budget: num(previous && previous.value) });
-      const nextValues = Object.assign({}, locationValues(lead), { budget: num(lead.value) });
-      if (work.budgetSourceQuoteId || (force && !num(lead.value))) { delete previousValues.budget; delete nextValues.budget; }
-      changed = syncLinkedFields(work, previousValues, nextValues, time, force) || changed;
-      if (previous) changed = syncLeadDefaultWorkName(work, previous, lead, time) || changed;
+      if (!client && !work.separateAddress) changed = syncSharedLocation(work, previous, lead, time) || changed;
+      if (!work.budgetSourceQuoteId && !sameLinkedValue('budget', previous.value, lead.value)) {
+        changed = syncLinkedFields(work, { budget: num(previous.value) }, { budget: num(lead.value) }, time, false) || changed;
+      }
+      changed = syncLeadDefaultWorkName(work, previous, lead, time) || changed;
       changed = syncWorkRelatedData(work, previousWork, time) || changed;
     });
     return changed;
   }
-  function syncLeadLocationNow(id) {
-    const lead = data.leads.find(item => item.id === id);
-    if (!lead) return;
-    const targets = leadLocationTargets(lead);
-    if (!targets.related.length) return toast('Este lead aún no está vinculado a un cliente u obra.', 'bad');
+  function syncClientRelatedData(client, previous, time, { sourceWorkId, sourceLeadId, previousLocation = previous } = {}) {
     let changed = false;
-    if (!commitChange(() => { changed = syncLeadRelatedData(lead, null, nowIso(), true); })) return;
-    renderDetail('lead', id);
-    toast(changed ? 'Datos del lead sincronizados con el cliente y las obras.' : 'El cliente y las obras ya tenían estos datos.', 'good');
-  }
-  function syncClientRelatedData(client, previous, time) {
-    if (!client || !previous) return false;
-    let changed = false;
-    data.leads.filter(lead => lead.id === client.sourceLeadId || lead.clientId === client.id).forEach(lead => {
-      changed = syncChangedFields(lead, clientLeadValues(previous), clientLeadValues(client), time) || changed;
+    leadsForClient(client).filter(lead => lead.id !== sourceLeadId).forEach(lead => {
+      changed = syncChangedFields(lead, sharedContactValues(previous), sharedContactValues(client), time) || changed;
+      changed = syncSharedLocation(lead, previousLocation, client, time) || changed;
     });
-    const previousLocation = locationValues(previous);
+    const previousClientLocation = locationValues(previous);
     const nextLocation = locationValues(client);
-    data.works.filter(work => work.clientId === client.id).forEach(work => {
+    worksForClient(client).filter(work => work.id !== sourceWorkId).forEach(work => {
       const previousWork = clone(work);
-      changed = syncLinkedFields(work, previousLocation, nextLocation, time, false) || changed;
+      if (!work.separateAddress) changed = syncSharedLocation(work, previousLocation, client, time) || changed;
       changed = syncClientDefaultWorkName(work, previous, client, time) || changed;
       changed = syncWorkRelatedData(work, previousWork, time) || changed;
     });
     data.events.filter(event => event.clientId === client.id && !event.workId).forEach(event => {
-      changed = syncLinkedFields(event, previousLocation, nextLocation, time, false) || changed;
+      changed = syncLinkedFields(event, previousClientLocation, nextLocation, time, false) || changed;
     });
     changed = syncClientGeneratedTitles(client, previous, time) || changed;
     return changed;
@@ -3866,36 +3971,45 @@ notify pgrst, 'reload schema';`;
       }
       const phone = phoneDigits(values.phone);
       if (phone.length >= 9 && phone !== phoneDigits(previousRecord?.phone)) {
-        const duplicates = [...data.leads, ...data.clients].filter(row => row.id !== id && phoneDigits(row.phone) === phone);
+        const linkedClient = previousRecord && (type === 'client' ? previousRecord : clientForLead(previousRecord));
+        const linkedIds = new Set([id, linkedClient?.id, ...(linkedClient ? leadsForClient(linkedClient).map(lead => lead.id) : [])]);
+        const duplicates = [...data.leads, ...data.clients].filter(row => !linkedIds.has(row.id) && phoneDigits(row.phone) === phone);
         if (duplicates.length && !confirm('El teléfono ya figura en ' + duplicates.map(row => row.company || row.name).join(', ') + '. ¿Guardar de todos modos?')) return;
       }
     }
     if (type === 'work') {
+      values.separateAddress = form.elements.namedItem('separateAddress').checked;
       if (previousRecord?.delivery?.act) { values.status = 'Entregada'; values.progress = 100; }
       else if (values.status === 'Entregada') {
         toast('Abre Entrega y conformidad en la ficha de la obra para registrar la entrega.', 'bad');
         return;
       }
     }
-    if (previousRecord && ['lead', 'client', 'work', 'event'].includes(type)
+    const confirmedPoint = form.dataset.confirmedAddress === values.address && form.dataset.confirmedIsland === (values.island || '');
+    if (previousRecord && !confirmedPoint && ['lead', 'client', 'work', 'event'].includes(type)
       && (!sameLocationValue('address', previousRecord.address, values.address) || !sameLocationValue('island', previousRecord.island, values.island))) {
       ['latitude', 'longitude'].forEach(field => {
         if (sameLocationValue(field, previousRecord[field], values[field])) values[field] = '';
       });
     }
-    if (type === 'work' && !id) {
+    if (type === 'work' && (!previousRecord || previousRecord.clientId !== values.clientId)) {
       const client = data.clients.find(item => item.id === values.clientId);
-      if (client && client.sourceLeadId) values.sourceLeadId = client.sourceLeadId;
+      values.sourceLeadId = client?.sourceLeadId || '';
+      if (previousRecord && !values.separateAddress) Object.assign(values, locationValues(client));
+      if (!previousRecord && client && !values.address && !siteCoordinates(values) && !values.separateAddress) {
+        Object.assign(values, locationValues(client));
+      }
     }
     let linkedDataUpdated = false;
     if (!commitChange(() => {
       if (id) {
         data[collection][index] = Object.assign({}, data[collection][index], values, { updatedAt: time });
-        if (type === 'lead') linkedDataUpdated = syncLeadRelatedData(data.leads[index], previousRecord, time, false) || linkedDataUpdated;
+        if (type === 'lead') linkedDataUpdated = syncLeadRelatedData(data.leads[index], previousRecord, time) || linkedDataUpdated;
         if (type === 'client') linkedDataUpdated = syncClientRelatedData(data.clients[index], previousRecord, time) || linkedDataUpdated;
         if (type === 'work') {
           if (!sameLinkedValue('budget', previousRecord.budget, data.works[index].budget)) data.works[index].budgetSourceQuoteId = '';
           linkedDataUpdated = syncWorkRelatedData(data.works[index], previousRecord, time) || linkedDataUpdated;
+          linkedDataUpdated = syncLocationFromWork(data.works[index], previousRecord, time) || linkedDataUpdated;
         }
         if (type === 'quote') {
           const current = data.quotes[index];
@@ -3906,7 +4020,11 @@ notify pgrst, 'reload schema';`;
           linkedDataUpdated = syncQuoteRelatedData(current, previousRecord, time) || linkedDataUpdated;
         }
       }
-      else data[collection].unshift(Object.assign({ id: savedId, createdAt: time, updatedAt: time }, values));
+      else {
+        const created = Object.assign({ id: savedId, createdAt: time, updatedAt: time }, values);
+        data[collection].unshift(created);
+        if (type === 'work') linkedDataUpdated = syncLocationFromWork(created, null, time);
+      }
     })) return;
     $('#modal-root').innerHTML = '';
     if (type === 'quote') {
@@ -3914,8 +4032,8 @@ notify pgrst, 'reload schema';`;
     }
     const destination = { lead: 'leads', client: 'clients', work: 'works', task: 'tasks', quote: 'quotes', invoice: 'finance', expense: 'finance', event: 'agenda', document: 'documents', team: 'settings', payment: 'finance' }[type] || view;
     if (type === 'team') settingsTab = 'equipo';
-    setView(destination);
-    renderDetail(type, savedId);
+    setView(form.dataset.returnToWork ? 'works' : destination);
+    renderDetail(form.dataset.returnToWork ? 'work' : type, form.dataset.returnToWork || savedId);
     toast((id ? 'Cambios guardados' : 'Registro creado') + ' correctamente.' + (linkedDataUpdated ? ' Los datos relacionados también se actualizaron.' : ''), 'good');
   }
 
@@ -3946,7 +4064,7 @@ notify pgrst, 'reload schema';`;
     if (lead.clientId) { setView('clients'); renderDetail('client', lead.clientId); return; }
     const time = nowIso();
     const client = { id: uid(), name: lead.name || '', company: lead.company || lead.name || '', phone: lead.phone || '', email: lead.email || '', island: lead.island || '', address: lead.address || '', latitude: lead.latitude == null ? '' : lead.latitude, longitude: lead.longitude == null ? '' : lead.longitude, notes: lead.notes || '', createdAt: time, updatedAt: time, sourceLeadId: lead.id };
-    for (const [key] of CONTACT_FIELDS) if (lead[key]) client[key] = lead[key];
+    for (const key of ['taxId', ...CONTACT_FIELDS.map(([field]) => field)]) if (lead[key]) client[key] = lead[key];
     const work = createWork ? { id: uid(), name: lead.company ? 'Obra · ' + lead.company : 'Nueva obra · ' + lead.name, clientId: client.id, island: lead.island || '', address: lead.address || '', latitude: lead.latitude == null ? '' : lead.latitude, longitude: lead.longitude == null ? '' : lead.longitude, status: 'Pendiente', budget: num(lead.value), progress: 0, notes: 'Creada desde el lead. Completa dirección, fechas y alcance.', createdAt: time, updatedAt: time, sourceLeadId: lead.id } : null;
     if (!commitChange(() => {
       data.clients.unshift(client);
@@ -4059,9 +4177,11 @@ notify pgrst, 'reload schema';`;
     const relatedClient = data.clients.find(item => item.id === relatedClientId);
     const source = relatedWork || relatedClient;
     if (!source) return;
+    const resetSharedAddress = type === 'work' && form.dataset.id && changedName === 'clientId' &&
+      !form.elements.namedItem('separateAddress').checked;
     ['island', 'address', 'latitude', 'longitude'].forEach(name => {
       const input = $('[name="' + name + '"]', form);
-      if (!input || (input.value && input.dataset.inherited !== 'true')) return;
+      if (!input || (!resetSharedAddress && input.value && input.dataset.inherited !== 'true')) return;
       const value = source[name];
       input.value = value == null ? '' : String(value);
       input.dataset.inherited = 'true';
@@ -4079,7 +4199,7 @@ notify pgrst, 'reload schema';`;
     }
     const previousQuote = clone(q);
     const time = nowIso();
-    const invoice = { id: uid(), title: q.title, number: '', clientId: q.clientId, workId: q.workId, date: today, due: '', amount: num(q.amount), items: Array.isArray(q.items) ? clone(q.items) : [], taxName: q.taxName || data.company.taxName || 'IGIC', taxRate: num(q.taxRate), status: 'Borrador', notes: q.notes || 'Creada desde presupuesto ' + (q.number || q.title), createdAt: time, updatedAt: time, sourceQuoteId: q.id };
+    const invoice = { id: uid(), title: q.title, number: '', clientId: q.clientId, workId: q.workId, date: today, due: '', amount: num(q.amount), items: Array.isArray(q.items) ? clone(q.items) : [], taxName: q.taxName || data.company.taxName || 'IGIC', taxRate: num(q.taxRate), status: 'Borrador', notes: '', createdAt: time, updatedAt: time, sourceQuoteId: q.id };
     if (!commitChange(() => {
       data.invoices.unshift(invoice);
       const currentQuote = data.quotes.find(x => x.id === id);
@@ -4234,6 +4354,7 @@ notify pgrst, 'reload schema';`;
         localStorage.setItem(KEY + '_sync_base', JSON.stringify(CORE.makeSyncSnapshot(data)));
       } catch (storageError) { console.warn('No se pudo guardar el estado de sincronización local.', storageError); }
       mirrorBridgeStorage();
+      queueReminderRefresh();
       updateCloudPill('ok');
       const currentConflictCount = (data._meta.syncConflicts || []).length;
       const addedConflicts = currentConflictCount - previousConflictCount;
@@ -4458,6 +4579,101 @@ notify pgrst, 'reload schema';`;
     const saved = await download('gestion-clientes-informe-' + today + '.csv', '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
     toast(saved ? 'Informe CSV guardado.' : 'No se pudo guardar el informe CSV.', saved ? 'good' : 'bad');
   }
+  function openCustomerDocument(type, id) {
+    const invoice = type === 'invoice';
+    const item = (invoice ? data.invoices : data.quotes).find(row => row.id === id);
+    if (!item || (!invoice && !confirmQuoteReview(item))) return;
+    const label = invoice ? 'Factura' : 'Presupuesto';
+    const client = data.clients.find(row => row.id === item.clientId) || {};
+    const brand = normalizeBranding(data.company.branding);
+    const sourceQuote = invoice && data.quotes.find(row => row.id === item.sourceQuoteId);
+    const copiedQuoteNotes = sourceQuote && (sourceQuote.notes === item.notes ||
+      (sourceQuote.revisions || []).some(revision => revision.snapshot?.notes === item.notes));
+    const notes = invoice ? (copiedQuoteNotes ? '' : item.notes) : item.clientTerms;
+    const fields = [
+      ['Emisor', data.company.name || brand.appName],
+      ['NIF / CIF del emisor', data.company.taxId],
+      ['Dirección del emisor', data.company.address],
+      ['Contacto', [data.company.phone, data.company.email].filter(Boolean).join(' · ')],
+      ['Cliente', [client.company, client.name].filter(Boolean).filter((value, i, all) => all.indexOf(value) === i).join(' · ')],
+      ['NIF / CIF del cliente', client.taxId],
+      ['Dirección del cliente', client.address],
+      ['Fecha de emisión', dateFmt(item.date)],
+      [invoice ? 'Vencimiento' : 'Válido hasta', (invoice ? item.due : item.validUntil) ? dateFmt(invoice ? item.due : item.validUntil) : '']
+    ].filter(([, value]) => value);
+    const lines = (Array.isArray(item.items) ? item.items : []).map(line => [
+      CORE.customerMaterialDescription(line.description) || line.category || 'Partida',
+      num(line.quantity).toLocaleString('es-ES') + ' ' + (line.unit || 'ud'),
+      money(line.unitPrice), money(quoteLineTotal(line)), line.category || 'Otros'
+    ]);
+    const totals = [
+      ['Base imponible', money(item.amount)],
+      [(item.taxName || 'IGIC') + ' (' + num(item.taxRate) + ' %)', money(taxAmount(item))],
+      ['Total', money(total(item))]
+    ];
+    const study = !invoice && data.works.find(work => work.id === item.workId)?.solarStudy;
+    const result = study?.result;
+    const solar = result ? [
+      ['Producción anual estimada', solarNumber(result.annualKwh) + ' kWh'],
+      ['Rendimiento', solarNumber(result.specificYield) + ' kWh/kWp'],
+      ['Potencia', solarNumber(study.config?.peakPower || result.config?.peakPower) + ' kWp'],
+      ['Radiación anual', solarNumber(result.annualIrradiation) + ' kWh/m²'],
+      ...(result.monthly || []).map(row => [monthName(row.month), solarNumber(row.energyKwh) + ' kWh']),
+      ['Fuente', 'PVGIS 5.3 (Comisión Europea, JRC). La producción real depende de la instalación y las sombras.']
+    ] : [];
+    const title = [label, item.number].filter(Boolean).join(' ');
+    const model = { title, subject: item.title, logo: brand.logoData, fields, lines, totals, solar, notes, notesLabel: invoice ? 'Detalle' : 'Condiciones' };
+    const fieldMarkup = rows => rows.map(([key, value]) => '<div><dt>' + esc(key) + '</dt><dd>' + esc(value) + '</dd></div>').join('');
+    const lineMarkup = lines.length ? '<h3>Desglose de partidas</h3><table class="customer-document-lines"><thead><tr><th>Concepto</th><th>Cantidad</th><th>Precio unit.</th><th>Importe</th></tr></thead><tbody>' + lines.map(([description, quantity, unitPrice, amount, category]) =>
+      '<tr><td><small>' + esc(category) + '</small><strong>' + esc(description) + '</strong></td><td>' + esc(quantity) + '</td><td>' + esc(unitPrice) + '</td><td>' + esc(amount) + '</td></tr>').join('') + '</tbody></table>' : '';
+    $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="backdrop"><section class="modal customer-document-modal" role="dialog" aria-modal="true" aria-labelledby="customer-document-title"><div class="modal-head"><h2 id="customer-document-title">Vista de cliente</h2><button class="close-btn" type="button" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body"><article class="customer-document">' +
+      '<header class="customer-document-header"><div>' + (model.logo ? '<img alt="" src="' + esc(model.logo) + '">' : '') + '<h3>' + esc(title) + '</h3><p>' + esc(model.subject) + '</p></div><div class="customer-document-total"><span>Total con impuestos</span><strong>' + esc(totals.at(-1)[1]) + '</strong></div></header>' +
+      '<div class="customer-document-details"><section><h3>Emisor</h3><dl>' + fieldMarkup(fields.filter(([key]) => ['Emisor', 'NIF / CIF del emisor', 'Dirección del emisor', 'Contacto'].includes(key))) + '</dl></section>' +
+      '<section><h3>Cliente y fechas</h3><dl>' + fieldMarkup(fields.filter(([key]) => !['Emisor', 'NIF / CIF del emisor', 'Dirección del emisor', 'Contacto'].includes(key))) + '</dl></section></div>' +
+      lineMarkup + '<section class="customer-document-summary"><h3>Resumen de importes</h3><dl class="customer-document-totals">' + fieldMarkup(totals) + '</dl></section>' + (notes ? '<h3>' + model.notesLabel + '</h3><p>' + esc(notes) + '</p>' : '') +
+      (solar.length ? '<h3>Estimación solar</h3><dl>' + fieldMarkup(solar) + '</dl>' : '') +
+      '</article><p class="modal-note" role="status"></p></div><div class="modal-foot"><div><button type="button" class="btn btn-sm" data-action="detail" data-type="' + type + '" data-id="' + esc(id) + '">Volver a la ficha</button>' +
+      (invoice ? '' : '<button type="button" class="btn btn-sm" data-action="share-quote" data-id="' + esc(id) + '">Enlace seguro</button>') +
+      '</div><div><button type="button" class="btn btn-sm" data-document-pdf="download">Descargar PDF</button><button type="button" class="btn btn-primary btn-sm" data-document-pdf="share">Compartir PDF</button></div></div></section></div>';
+    const modal = $('.customer-document-modal');
+    const status = $('[role="status"]', modal);
+    const fileName = (label.toLowerCase() + '-' + (item.number || item.title || 'cliente')).replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 100) + '.pdf';
+    const buttons = $$('[data-document-pdf]', modal);
+    let pdf;
+    buttons.forEach(button => button.addEventListener('click', async () => {
+      buttons.forEach(control => { control.disabled = true; });
+      status.textContent = 'Preparando PDF…';
+      try {
+        pdf ||= await window.GestionDelivery.generateCustomerPdf(model);
+        if (!modal.isConnected) return;
+        const share = button.dataset.documentPdf === 'share';
+        if (share && window.AndroidBridge?.sharePdf?.(toBase64Utf8(pdf), fileName)) {
+          status.textContent = 'PDF listo para compartir.';
+          return;
+        }
+        if (share && typeof navigator.share === 'function') {
+          const files = [new File([pdf], fileName, { type: 'application/pdf' })];
+          if (navigator.canShare?.({ files })) {
+            try {
+              await navigator.share({ files });
+              status.textContent = 'PDF entregado al menú de compartir.';
+              return;
+            } catch (error) {
+              if (error.name === 'AbortError') { status.textContent = 'Puedes volver a compartir el PDF.'; return; }
+            }
+          }
+        }
+        const saved = await download(fileName, pdf, 'application/pdf');
+        status.textContent = saved ? 'PDF guardado. Puedes adjuntarlo en WhatsApp o correo.' : 'El PDF no se guardó. Puedes intentarlo de nuevo.';
+      } catch (error) {
+        console.error('PDF de cliente:', error);
+        status.textContent = 'No se pudo preparar el PDF. Vuelve a intentarlo.';
+      } finally {
+        buttons.forEach(control => { control.disabled = false; });
+      }
+    }));
+  }
+
   function printPage() {
     if (window.AndroidBridge && typeof window.AndroidBridge.printReport === 'function') window.AndroidBridge.printReport();
     else window.print();
@@ -4561,15 +4777,26 @@ notify pgrst, 'reload schema';`;
     if (action === 'new-activity') { openActivityForm(target.dataset.type, target.dataset.id); return; }
     if (action === 'edit-activity') { openActivityForm('', '', target.dataset.id); return; }
     if (action === 'delete-activity') { deleteActivity(target.dataset.id); return; }
-    if (action === 'sync-lead-location') { syncLeadLocationNow(target.dataset.id); return; }
+    if (action === 'edit-location') {
+      openForm(target.dataset.type, target.dataset.id);
+      $('#f-address')?.focus();
+      return;
+    }
+    if (action === 'lookup-address' || action === 'use-current-location') {
+      void pickFormLocation(target, action === 'use-current-location');
+      return;
+    }
+    if (action === 'edit-work-contact') {
+      openForm('client', target.dataset.id);
+      $('#entity-form').dataset.returnToWork = target.dataset.workId;
+      return;
+    }
     if (action === 'solar-config') { openSolarConfig(target.dataset.id); return; }
     if (action === 'solar-download') { downloadSolarResult(target.dataset.id); return; }
-    if (action === 'share-quote' || action === 'print-quote') {
+    if (action === 'preview-customer-document') { openCustomerDocument(target.dataset.type, target.dataset.id); return; }
+    if (action === 'share-quote') {
       const quote = data.quotes.find(item => item.id === target.dataset.id);
-      if (quote && confirmQuoteReview(quote)) {
-        if (action === 'print-quote') printPage();
-        else openQuoteShare(quote.id);
-      }
+      if (quote) openQuoteShare(quote.id);
       return;
     }
     if (action === 'quote-restore-revision') {
@@ -4632,6 +4859,7 @@ notify pgrst, 'reload schema';`;
       return;
     }
     if (action === 'myday-shift') { callQueueIndex = 0; const d = new Date((myDayDate || today) + 'T12:00:00'); d.setDate(d.getDate() + Number(target.dataset.delta || 0)); myDayDate = dateKey(d); render(); return; }
+    if (action === 'toggle-reminders') { void toggleReminders(); return; }
     if (action === 'myday-today') { callQueueIndex = 0; myDayDate = today; render(); return; }
     if (action === 'month-shift') { const d = new Date(agendaMonth + '-01T12:00:00'); d.setMonth(d.getMonth() + Number(target.dataset.delta || 0)); agendaMonth = dateKey(d).slice(0, 7); render(); return; }
     if (action === 'month-today') { agendaMonth = today.slice(0, 7); render(); return; }
@@ -4827,6 +5055,11 @@ notify pgrst, 'reload schema';`;
       if (source) source.value = 'Coste manual editado en este presupuesto';
     }
     if (event.target.form && event.target.form.id === 'entity-form' && ['address', 'latitude', 'longitude'].includes(event.target.name)) {
+      if (event.target.name === 'address' && event.target.form.dataset.confirmedAddress !== undefined &&
+          event.target.value !== event.target.form.dataset.confirmedAddress) {
+        delete event.target.form.dataset.confirmedAddress;
+        ['latitude', 'longitude'].forEach(name => { event.target.form.elements.namedItem(name).value = ''; });
+      }
       event.target.dataset.inherited = 'false';
       if (event.target.name === 'address') ['latitude', 'longitude'].forEach(name => {
         const coordinate = $('[name="' + name + '"]', event.target.form);
@@ -4839,6 +5072,12 @@ notify pgrst, 'reload schema';`;
     if (event.target.form && event.target.form.id === 'entity-form' && $('[data-quote-line-list]', event.target.form)) updateQuoteTotals(event.target.form);
   });
   document.addEventListener('change', (event) => {
+    if (event.target.id === 'reminder-time' && /^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value)) {
+      reminderSettings.time = event.target.value;
+      persistReminderSettings();
+      queueReminderRefresh();
+      return;
+    }
     if (event.target.id === 'coelca-cost-file') {
       const file = event.target.files && event.target.files[0];
       const includesTax = $('[data-coelca-tax-mode]') && $('[data-coelca-tax-mode]').value === 'gross';
@@ -4859,6 +5098,11 @@ notify pgrst, 'reload schema';`;
     if (event.target.id === 'island-filter') { islandFilter = event.target.value || 'all'; render(); }
     if (event.target.dataset.moveType) { moveRecord(event.target.dataset.moveType, event.target.dataset.id, event.target.value); return; }
     if (event.target.form && event.target.form.id === 'entity-form' && event.target.name === 'island') {
+      const form = event.target.form;
+      if (form.dataset.confirmedAddress !== undefined && event.target.value !== form.dataset.confirmedIsland) {
+        delete form.dataset.confirmedAddress;
+        ['latitude', 'longitude'].forEach(name => { form.elements.namedItem(name).value = ''; });
+      }
       event.target.dataset.inherited = 'false';
       ['latitude', 'longitude'].forEach(name => {
         const coordinate = $('[name="' + name + '"]', event.target.form);
@@ -4960,6 +5204,110 @@ notify pgrst, 'reload schema';`;
       .catch(err => console.warn('No se pudo activar el modo sin conexión.', err));
     setInterval(refreshAfterUpdateWhenSafe, 3000);
   }
+  const reminderKey = KEY + '_reminders';
+  const deliveryKey = reminderKey + '_shown';
+  let reminderSettings = { enabled: false, time: '09:00' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(reminderKey));
+    if (saved && /^([01]\d|2[0-3]):[0-5]\d$/.test(saved.time)) reminderSettings = { enabled: saved.enabled === true, time: saved.time };
+  } catch (_) { /* Use device defaults. */ }
+  let reminderTimer;
+  let previousNativePlan;
+  let checkingReminders = false;
+  function persistReminderSettings() {
+    try { localStorage.setItem(reminderKey, JSON.stringify(reminderSettings)); }
+    catch (_) { toast('El navegador no pudo guardar las preferencias de avisos.', 'bad'); }
+  }
+  function reminderPermission() {
+    if (window.AndroidBridge?.getNotificationState) return window.AndroidBridge.getNotificationState() === 'Activados';
+    return Boolean(window.GestionClientesDesktopBridge?.showReminder) || window.Notification?.permission === 'granted';
+  }
+  function renderReminderSettings() {
+    const native = typeof window.AndroidBridge?.syncReminderPlan === 'function';
+    const active = reminderSettings.enabled && reminderPermission();
+    const status = active ? 'Avisos activados en este dispositivo.' : reminderSettings.enabled
+      ? 'Permite las notificaciones en los ajustes del dispositivo o navegador.' : 'Avisos desactivados en este dispositivo.';
+    return '<section class="card reminder-settings"><div><h2>Recordatorios</h2><p data-reminder-status role="status">' + status + '</p><small class="muted">' +
+      (native ? 'Android avisa con la app cerrada para lo ya programado. El ahorro de batería puede retrasar los avisos.'
+        : 'Los avisos se muestran mientras Gestión Clientes esté abierta.') +
+      '</small></div><div class="location-actions"><label for="reminder-time">Resumen diario <input type="time" id="reminder-time" value="' + esc(reminderSettings.time) +
+      '"></label><button type="button" class="btn btn-primary btn-sm" data-action="toggle-reminders">' +
+      (active ? 'Desactivar avisos' : 'Activar avisos') + '</button></div></section>';
+  }
+  function refreshReminderSettings() {
+    const settings = $('.reminder-settings');
+    if (settings) settings.outerHTML = renderReminderSettings();
+  }
+  async function toggleReminders() {
+    if (reminderSettings.enabled && reminderPermission()) reminderSettings.enabled = false;
+    else {
+      reminderSettings.enabled = true;
+      if (window.AndroidBridge?.requestNotifications && !reminderPermission()) window.AndroidBridge.requestNotifications();
+      else if (!reminderPermission() && window.Notification?.requestPermission) {
+        try { await Notification.requestPermission(); } catch (_) { /* Permission UI may be unavailable. */ }
+      }
+    }
+    persistReminderSettings();
+    refreshReminderSettings();
+    queueReminderRefresh();
+  }
+  function queueReminderRefresh() {
+    clearTimeout(reminderTimer);
+    reminderTimer = setTimeout(() => { void refreshReminders(); }, 120);
+  }
+  async function refreshReminders() {
+    if (checkingReminders) return;
+    const native = window.AndroidBridge;
+    const now = new Date();
+    const active = reminderSettings.enabled && reminderPermission() && !storageRecoveryRequired;
+    const plan = active ? CORE.reminderPlan(CORE.reminderItems(data, outstanding), now, reminderSettings.time) : [];
+    if (typeof native?.syncReminderPlan === 'function') {
+      const serialized = JSON.stringify(plan);
+      if (serialized !== previousNativePlan && native.syncReminderPlan(serialized)) previousNativePlan = serialized;
+      return;
+    }
+    if (!active) return;
+    checkingReminders = true;
+    try {
+      let shown = {};
+      try { shown = JSON.parse(localStorage.getItem(deliveryKey)) || {}; } catch (_) { /* Continue without persisted delivery state. */ }
+      for (const [key, when] of Object.entries(shown)) if (+now - when > 35 * 86400000) delete shown[key];
+      const due = plan.filter(item => item.at <= +now && item.until > +now && !shown[item.key]);
+      if (!due.length) return;
+      const title = due.length === 1 ? due[0].title : 'Gestión Clientes · ' + due.length + ' avisos';
+      const body = due.map(item => item.body).join(' · ').slice(0, 360);
+      if (native?.showNotification) native.showNotification(title, body);
+      else if (window.GestionClientesDesktopBridge?.showReminder) {
+        if (!await window.GestionClientesDesktopBridge.showReminder(title, body)) return;
+      } else {
+        const registration = await navigator.serviceWorker?.getRegistration();
+        if (registration) await registration.showNotification(title, { body, tag: due[0].key, icon: './icon-192.png' });
+        else {
+          const notice = new Notification(title, { body, tag: due[0].key });
+          notice.onclick = () => { window.focus(); window.__gcOpenReminders(); };
+        }
+      }
+      due.forEach(item => { shown[item.key] = +now; });
+      localStorage.setItem(deliveryKey, JSON.stringify(shown));
+    } catch (error) { console.warn('Avisos de Gestión Clientes:', error); }
+    finally { checkingReminders = false; }
+  }
+  function reminderHeartbeat() {
+    const date = dateKey();
+    if (date !== today) {
+      if (myDayDate === today) myDayDate = date;
+      today = date;
+      if (!$('#modal-root').children.length) render();
+    }
+    queueReminderRefresh();
+  }
+  window.__gcOpenReminders = () => { setView('myday'); return true; };
+  window.__ivoryAndroidRefreshNotifications = () => { refreshReminderSettings(); reminderHeartbeat(); };
+  window.addEventListener('focus', reminderHeartbeat);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reminderHeartbeat(); });
+  setInterval(reminderHeartbeat, 30_000);
+  queueReminderRefresh();
+
   applyTheme();
   updateNavigationState();
   render();

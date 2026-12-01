@@ -252,7 +252,7 @@ notify pgrst, 'reload schema';`;
   const uid = () => window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const nowIso = () => new Date().toISOString();
   const dateKey = (d) => { const x = d || new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
-  const today = dateKey();
+  let today = dateKey();
   const money = (v) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(Number(v) || 0);
   const parsedNumber = (v) => {
     let value = String(v == null ? '' : v).trim().replace(/[\s€]/g, '');
@@ -348,7 +348,7 @@ notify pgrst, 'reload schema';`;
   }
   restoreBridgeStorage();
   let data = load();
-  let view = storageRecoveryRequired ? 'settings' : 'dashboard';
+  let view = storageRecoveryRequired ? 'settings' : (new URLSearchParams(location.search).get('recordatorios') === '1' ? 'myday' : 'dashboard');
   let searchText = '';
   let filterValue = 'all';
   let supa = null;
@@ -411,6 +411,7 @@ notify pgrst, 'reload schema';`;
     try {
       localStorage.setItem(KEY, JSON.stringify(data));
       mirrorBridgeStorage();
+      queueReminderRefresh();
       $('#sync-label').textContent = 'Guardado en este dispositivo';
       $('#sync-pill').dataset.state = 'local';
       if (scheduleSync !== false && cloudUser) {
@@ -1310,7 +1311,14 @@ notify pgrst, 'reload schema';`;
     const upcomingContent = upcoming.length ? '<div class="list">' + upcoming.map(t => row(t.title, workName(t.workId) || selected(data.clients, t.clientId) || 'Sin obra asignada', t.status, '<span class="row-date">' + esc(dateFmt(t.due)) + '</span>', '', t.id, 'task')).join('') + '</div>' : '<div class="activity-empty"><strong>Sin tareas para los próximos siete días</strong><p>Cuando añadas fechas límite, las verás aquí.</p></div>';
     const dayTitle = new Date(day + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const dateControls = '<div class="day-date-controls"><button class="btn btn-sm" data-action="myday-shift" data-delta="-1" aria-label="Día anterior">←</button><button class="btn btn-sm" data-action="myday-today">Hoy</button><strong>' + esc(dayTitle) + '</strong><button class="btn btn-sm" data-action="myday-shift" data-delta="1" aria-label="Día siguiente">→</button></div>';
-    return header('ORGANIZACIÓN PERSONAL', 'Mi día', 'Consulta lo urgente, planifica la semana y cambia de fecha para preparar el trabajo.', newBtn('task', 'Nueva tarea')) + dateControls + renderCallQueue(leads) +
+    const reminders = CORE.reminderItems(data, outstanding);
+    const extraItems = reminders.filter(item => ['quote', 'work', 'invoice'].includes(item.type));
+    const remindersToday = CORE.remindersForDay(extraItems, day);
+    const remindersNext = extraItems.filter(item => item.date > day && item.date <= dayEnd);
+    const reminderRows = [...remindersToday, ...remindersNext].map(item => row(item.title, item.label, '',
+      '<span class="row-date">' + esc(dateFmt(item.date)) + '</span>', '', item.id, item.type)).join('');
+    const deadlines = reminderRows ? card('Presupuestos, instalaciones y cobros', '<div class="list">' + reminderRows + '</div>', 'Pendientes y próximos siete días') : '';
+    return header('ORGANIZACIÓN PERSONAL', 'Mi día', 'Consulta lo urgente, planifica la semana y cambia de fecha para preparar el trabajo.', newBtn('task', 'Nueva tarea')) + dateControls + renderReminderSettings() + deadlines + renderCallQueue(leads) +
       '<div class="kpis">' + kpi('Asuntos pendientes', items.length, tasks.filter(t => t.due < day).length + ' tareas vencidas a esta fecha', '◉') + kpi('Citas', events.length, 'para el día seleccionado', '◷') + kpi('Seguimientos', leads.length, 'oportunidades pendientes', '✳') + kpi('Tareas próximos 7 días', upcoming.length, 'desde la fecha elegida', '☷') + '</div>' +
       '<div class="grid-2 day-grid">' + card('Pendientes · ' + dateFmt(day, { weekday: 'long', day: 'numeric', month: 'long' }), todayContent, items.length ? 'Ordenado por fecha y hora' : 'Sin pendientes') + card('Próximos siete días', upcomingContent, 'Planifica con margen', '<button class="text-link" data-view="agenda">Abrir agenda →</button>') + '</div>';
   }
@@ -3025,7 +3033,7 @@ notify pgrst, 'reload schema';`;
       ['title', 'Tarea', 'text', true], ['category', 'Tipo de seguimiento', 'select', false, TASK_CATEGORIES], ['workId', 'Obra relacionada', 'work'], ['clientId', 'Cliente', 'client'], ['due', 'Fecha límite', 'date'], ['priority', 'Prioridad', 'select', false, ['Alta', 'Media', 'Baja']], ['status', 'Estado', 'select', false, STATUS.task], ['owner', 'Responsable', 'team'], ['description', 'Descripción', 'textarea', false, null, 'full']
     ],
     quote: [
-      ['title', 'Concepto / asunto', 'text', true], ['number', 'Número de presupuesto', 'text'], ['clientId', 'Cliente', 'client', true], ['workId', 'Obra relacionada', 'work'], ['date', 'Fecha', 'date'], ['validUntil', 'Válido hasta', 'date'], ['taxRate', 'IGIC (%)', 'number'], ['status', 'Estado', 'select', false, STATUS.quote], ['clientTerms', 'Condiciones visibles para el cliente', 'textarea', false, null, 'full'], ['notes', 'Notas internas (no visibles al cliente)', 'textarea', false, null, 'full']
+      ['title', 'Concepto / asunto', 'text', true], ['number', 'Número de presupuesto', 'text'], ['clientId', 'Cliente', 'client', true], ['workId', 'Obra relacionada', 'work'], ['date', 'Fecha', 'date'], ['validUntil', 'Válido hasta', 'date'], ['sendBy', 'Recordarme enviar el presupuesto el', 'date'], ['taxRate', 'IGIC (%)', 'number'], ['status', 'Estado', 'select', false, STATUS.quote], ['clientTerms', 'Condiciones visibles para el cliente', 'textarea', false, null, 'full'], ['notes', 'Notas internas (no visibles al cliente)', 'textarea', false, null, 'full']
     ],
     invoice: [
       ['title', 'Concepto / asunto', 'text', true], ['number', 'Número de factura', 'text'], ['clientId', 'Cliente', 'client', true], ['workId', 'Obra relacionada', 'work'], ['date', 'Fecha de emisión', 'date'], ['due', 'Fecha de vencimiento', 'date'], ['amount', 'Base imponible (€)', 'number', true], ['taxRate', 'IGIC (%)', 'number'], ['status', 'Estado', 'select', false, STATUS.invoice], ['notes', 'Detalle', 'textarea', false, null, 'full']
@@ -3034,7 +3042,7 @@ notify pgrst, 'reload schema';`;
       ['title', 'Concepto del gasto', 'text', true], ['category', 'Categoría', 'select', false, ['Materiales', 'Personal', 'Transporte', 'Herramientas', 'Subcontrata', 'Suministros', 'Otros']], ['vendor', 'Proveedor', 'text'], ['date', 'Fecha', 'date'], ['amount', 'Importe (€)', 'number', true], ['workId', 'Obra relacionada', 'work'], ['paid', 'Estado de pago', 'select', false, ['Pendiente', 'Pagado']], ['notes', 'Notas', 'textarea', false, null, 'full']
     ],
     event: [
-      ['title', 'Título', 'text', true], ['date', 'Fecha', 'date', true], ['time', 'Hora', 'time'], ['kind', 'Tipo', 'select', false, ['Reunión', 'Llamada', 'Visita de obra', 'Entrega', 'Otro']], ['owner', 'Responsable', 'team'], ['clientId', 'Cliente', 'client'], ['workId', 'Obra', 'work'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['notes', 'Notas', 'textarea', false, null, 'full']
+      ['title', 'Título', 'text', true], ['date', 'Fecha', 'date', true], ['time', 'Hora', 'time'], ['kind', 'Tipo', 'select', false, ['Reunión', 'Llamada', 'Visita de obra', 'Instalación', 'Entrega', 'Otro']], ['owner', 'Responsable', 'team'], ['clientId', 'Cliente', 'client'], ['workId', 'Obra', 'work'], ['island', 'Isla', 'select', false, CANARY_ISLANDS], ['address', 'Dirección de visita', 'text', false, null, 'full'], ['latitude', 'Latitud (opcional)', 'number'], ['longitude', 'Longitud (opcional)', 'number'], ['notes', 'Notas', 'textarea', false, null, 'full']
     ],
     document: [
       ['title', 'Nombre del documento', 'text', true], ['kind', 'Tipo', 'select', false, ['Contrato', 'Plano', 'Foto', 'Permiso', 'Acta', 'Factura', 'Otro']], ['clientId', 'Cliente', 'client'], ['workId', 'Obra relacionada', 'work'], ['notes', 'Notas', 'textarea', false, null, 'full']
@@ -3275,7 +3283,7 @@ notify pgrst, 'reload schema';`;
 
   function quoteFormMarkup(item) {
     const fields = FIELDS.quote;
-    const basic = ['clientId', 'title', 'workId'].map(name => fields.find(field => field[0] === name));
+    const basic = ['clientId', 'title', 'workId', 'sendBy'].map(name => fields.find(field => field[0] === name));
     const options = fields.filter(field => !basic.includes(field));
     return '<section aria-labelledby="quote-client-heading"><h3 id="quote-client-heading">1. Cliente y trabajo</h3>' +
       formFieldsMarkup('quote', item, basic) + '</section>' +
@@ -4346,6 +4354,7 @@ notify pgrst, 'reload schema';`;
         localStorage.setItem(KEY + '_sync_base', JSON.stringify(CORE.makeSyncSnapshot(data)));
       } catch (storageError) { console.warn('No se pudo guardar el estado de sincronización local.', storageError); }
       mirrorBridgeStorage();
+      queueReminderRefresh();
       updateCloudPill('ok');
       const currentConflictCount = (data._meta.syncConflicts || []).length;
       const addedConflicts = currentConflictCount - previousConflictCount;
@@ -4850,6 +4859,7 @@ notify pgrst, 'reload schema';`;
       return;
     }
     if (action === 'myday-shift') { callQueueIndex = 0; const d = new Date((myDayDate || today) + 'T12:00:00'); d.setDate(d.getDate() + Number(target.dataset.delta || 0)); myDayDate = dateKey(d); render(); return; }
+    if (action === 'toggle-reminders') { void toggleReminders(); return; }
     if (action === 'myday-today') { callQueueIndex = 0; myDayDate = today; render(); return; }
     if (action === 'month-shift') { const d = new Date(agendaMonth + '-01T12:00:00'); d.setMonth(d.getMonth() + Number(target.dataset.delta || 0)); agendaMonth = dateKey(d).slice(0, 7); render(); return; }
     if (action === 'month-today') { agendaMonth = today.slice(0, 7); render(); return; }
@@ -5062,6 +5072,12 @@ notify pgrst, 'reload schema';`;
     if (event.target.form && event.target.form.id === 'entity-form' && $('[data-quote-line-list]', event.target.form)) updateQuoteTotals(event.target.form);
   });
   document.addEventListener('change', (event) => {
+    if (event.target.id === 'reminder-time' && /^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value)) {
+      reminderSettings.time = event.target.value;
+      persistReminderSettings();
+      queueReminderRefresh();
+      return;
+    }
     if (event.target.id === 'coelca-cost-file') {
       const file = event.target.files && event.target.files[0];
       const includesTax = $('[data-coelca-tax-mode]') && $('[data-coelca-tax-mode]').value === 'gross';
@@ -5188,6 +5204,110 @@ notify pgrst, 'reload schema';`;
       .catch(err => console.warn('No se pudo activar el modo sin conexión.', err));
     setInterval(refreshAfterUpdateWhenSafe, 3000);
   }
+  const reminderKey = KEY + '_reminders';
+  const deliveryKey = reminderKey + '_shown';
+  let reminderSettings = { enabled: false, time: '09:00' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(reminderKey));
+    if (saved && /^([01]\d|2[0-3]):[0-5]\d$/.test(saved.time)) reminderSettings = { enabled: saved.enabled === true, time: saved.time };
+  } catch (_) { /* Use device defaults. */ }
+  let reminderTimer;
+  let previousNativePlan;
+  let checkingReminders = false;
+  function persistReminderSettings() {
+    try { localStorage.setItem(reminderKey, JSON.stringify(reminderSettings)); }
+    catch (_) { toast('El navegador no pudo guardar las preferencias de avisos.', 'bad'); }
+  }
+  function reminderPermission() {
+    if (window.AndroidBridge?.getNotificationState) return window.AndroidBridge.getNotificationState() === 'Activados';
+    return Boolean(window.GestionClientesDesktopBridge?.showReminder) || window.Notification?.permission === 'granted';
+  }
+  function renderReminderSettings() {
+    const native = typeof window.AndroidBridge?.syncReminderPlan === 'function';
+    const active = reminderSettings.enabled && reminderPermission();
+    const status = active ? 'Avisos activados en este dispositivo.' : reminderSettings.enabled
+      ? 'Permite las notificaciones en los ajustes del dispositivo o navegador.' : 'Avisos desactivados en este dispositivo.';
+    return '<section class="card reminder-settings"><div><h2>Recordatorios</h2><p data-reminder-status role="status">' + status + '</p><small class="muted">' +
+      (native ? 'Android avisa con la app cerrada para lo ya programado. El ahorro de batería puede retrasar los avisos.'
+        : 'Los avisos se muestran mientras Gestión Clientes esté abierta.') +
+      '</small></div><div class="location-actions"><label for="reminder-time">Resumen diario <input type="time" id="reminder-time" value="' + esc(reminderSettings.time) +
+      '"></label><button type="button" class="btn btn-primary btn-sm" data-action="toggle-reminders">' +
+      (active ? 'Desactivar avisos' : 'Activar avisos') + '</button></div></section>';
+  }
+  function refreshReminderSettings() {
+    const settings = $('.reminder-settings');
+    if (settings) settings.outerHTML = renderReminderSettings();
+  }
+  async function toggleReminders() {
+    if (reminderSettings.enabled && reminderPermission()) reminderSettings.enabled = false;
+    else {
+      reminderSettings.enabled = true;
+      if (window.AndroidBridge?.requestNotifications && !reminderPermission()) window.AndroidBridge.requestNotifications();
+      else if (!reminderPermission() && window.Notification?.requestPermission) {
+        try { await Notification.requestPermission(); } catch (_) { /* Permission UI may be unavailable. */ }
+      }
+    }
+    persistReminderSettings();
+    refreshReminderSettings();
+    queueReminderRefresh();
+  }
+  function queueReminderRefresh() {
+    clearTimeout(reminderTimer);
+    reminderTimer = setTimeout(() => { void refreshReminders(); }, 120);
+  }
+  async function refreshReminders() {
+    if (checkingReminders) return;
+    const native = window.AndroidBridge;
+    const now = new Date();
+    const active = reminderSettings.enabled && reminderPermission() && !storageRecoveryRequired;
+    const plan = active ? CORE.reminderPlan(CORE.reminderItems(data, outstanding), now, reminderSettings.time) : [];
+    if (typeof native?.syncReminderPlan === 'function') {
+      const serialized = JSON.stringify(plan);
+      if (serialized !== previousNativePlan && native.syncReminderPlan(serialized)) previousNativePlan = serialized;
+      return;
+    }
+    if (!active) return;
+    checkingReminders = true;
+    try {
+      let shown = {};
+      try { shown = JSON.parse(localStorage.getItem(deliveryKey)) || {}; } catch (_) { /* Continue without persisted delivery state. */ }
+      for (const [key, when] of Object.entries(shown)) if (+now - when > 35 * 86400000) delete shown[key];
+      const due = plan.filter(item => item.at <= +now && item.until > +now && !shown[item.key]);
+      if (!due.length) return;
+      const title = due.length === 1 ? due[0].title : 'Gestión Clientes · ' + due.length + ' avisos';
+      const body = due.map(item => item.body).join(' · ').slice(0, 360);
+      if (native?.showNotification) native.showNotification(title, body);
+      else if (window.GestionClientesDesktopBridge?.showReminder) {
+        if (!await window.GestionClientesDesktopBridge.showReminder(title, body)) return;
+      } else {
+        const registration = await navigator.serviceWorker?.getRegistration();
+        if (registration) await registration.showNotification(title, { body, tag: due[0].key, icon: './icon-192.png' });
+        else {
+          const notice = new Notification(title, { body, tag: due[0].key });
+          notice.onclick = () => { window.focus(); window.__gcOpenReminders(); };
+        }
+      }
+      due.forEach(item => { shown[item.key] = +now; });
+      localStorage.setItem(deliveryKey, JSON.stringify(shown));
+    } catch (error) { console.warn('Avisos de Gestión Clientes:', error); }
+    finally { checkingReminders = false; }
+  }
+  function reminderHeartbeat() {
+    const date = dateKey();
+    if (date !== today) {
+      if (myDayDate === today) myDayDate = date;
+      today = date;
+      if (!$('#modal-root').children.length) render();
+    }
+    queueReminderRefresh();
+  }
+  window.__gcOpenReminders = () => { setView('myday'); return true; };
+  window.__ivoryAndroidRefreshNotifications = () => { refreshReminderSettings(); reminderHeartbeat(); };
+  window.addEventListener('focus', reminderHeartbeat);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reminderHeartbeat(); });
+  setInterval(reminderHeartbeat, 30_000);
+  queueReminderRefresh();
+
   applyTheme();
   updateNavigationState();
   render();

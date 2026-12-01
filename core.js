@@ -190,5 +190,74 @@
       .join(' · ');
   }
 
-  return { COLLECTIONS, migrateInboxEntries, onboardingChecklist, inspectBackup, monthEndKey, fingerprint, makeSyncSnapshot, findSyncConflicts, findUnbasedConflicts, financialMetrics, normalizeSupplierCost, customerMaterialDescription };
+  function reminderItems(data, outstanding) {
+    const items = [];
+    function add(type, record, date, label, time = '') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return;
+      items.push({ type, id: record.id, date, time, label,
+        title: record.title || record.name || record.company || record.number || label });
+    }
+    for (const event of data.events) {
+      add('event', event, event.date, event.kind || 'Cita', event.time);
+    }
+    for (const work of data.works) {
+      if (['Terminada', 'Entregada', 'Cancelada'].includes(work.status)) continue;
+      if (['Pendiente', 'Planificada'].includes(work.status)) add('work', work, work.start, 'Inicio de instalación');
+      add('work', work, work.end, 'Entrega de obra');
+    }
+    for (const quote of data.quotes) {
+      if (quote.status === 'Borrador') add('quote', quote, quote.sendBy || quote.date || String(quote.createdAt || '').slice(0, 10), 'Enviar presupuesto');
+      if (quote.status === 'Enviada') add('quote', quote, quote.validUntil, 'Vence el presupuesto');
+    }
+    for (const task of data.tasks) {
+      if (!['Hecha', 'Cancelada'].includes(task.status)) add('task', task, task.due, task.category === 'Incidencia' ? 'Incidencia' : 'Tarea');
+    }
+    for (const lead of data.leads) {
+      if (!['Ganado', 'Perdido'].includes(lead.stage)) add('lead', lead, lead.nextDate, 'Seguimiento');
+    }
+    for (const invoice of data.invoices) {
+      if (!['Borrador', 'Pagada'].includes(invoice.status) && outstanding(invoice) > 0) add('invoice', invoice, invoice.due, 'Cobro pendiente');
+    }
+    return items.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  }
+
+  function remindersForDay(items, day) {
+    return items.filter(item => item.date === day || (item.type !== 'event' && item.date < day));
+  }
+
+  function reminderPlan(items, now, dailyTime, days = 35) {
+    const plan = [];
+    const keyDate = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0')].join('-');
+    const horizon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+    for (let offset = 0; offset < days; offset++) {
+      const day = keyDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset));
+      const due = remindersForDay(items, day);
+      if (!due.length) continue;
+      const at = +new Date(day + 'T' + dailyTime);
+      const counts = new Map();
+      for (const item of due) counts.set(item.label, (counts.get(item.label) || 0) + 1);
+      const body = [...counts].map(([label, count]) => label + ': ' + count).join(' · ');
+      const endOfDay = +new Date(day + 'T23:59:59');
+      plan.push({ key: 'day:' + day, at, until: endOfDay, title: 'Mi día · ' + due.length + ' pendientes', body });
+    }
+    for (const item of items) {
+      if (item.type === 'work' && item.label === 'Inicio de instalación') {
+        const start = new Date(item.date + 'T09:00');
+        if (start > now && start < horizon) {
+          const eve = new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1, 18);
+          plan.push({ key: 'work:' + item.id + ':' + item.date, at: +eve, until: +new Date(item.date + 'T00:00'),
+            title: 'Instalación mañana', body: item.title });
+        }
+      }
+      if (item.type !== 'event' || !/^\d{2}:\d{2}$/.test(item.time || '')) continue;
+      const start = +new Date(item.date + 'T' + item.time);
+      if (!(start > +now && start < +horizon)) continue;
+      plan.push({ key: 'event:' + item.id + ':' + start, at: start - 60 * 60 * 1000, until: start,
+        title: item.label + ' · ' + item.time, body: item.title });
+    }
+    return plan.sort((a, b) => a.at - b.at).slice(0, 512);
+  }
+
+  return { COLLECTIONS, migrateInboxEntries, onboardingChecklist, inspectBackup, monthEndKey, fingerprint, makeSyncSnapshot, findSyncConflicts, findUnbasedConflicts, financialMetrics, normalizeSupplierCost, customerMaterialDescription, reminderItems, remindersForDay, reminderPlan };
 });

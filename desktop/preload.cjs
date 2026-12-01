@@ -44,5 +44,6 @@ contextBridge.exposeInMainWorld('GestionClientesDesktopBridge', {
       ipcRenderer.send('gestionclientes:write-storage-shadow', snapshot);
     }
   },
+  showReminder: (title, body) => ipcRenderer.invoke('gestionclientes:show-reminder', title, body),
   saveFile: (fileName, mimeType, encoded) => ipcRenderer.invoke('gestionclientes:save-file', fileName, mimeType, encoded)
 });

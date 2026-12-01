@@ -927,3 +927,8 @@ html[data-theme="light"] .quote-source-links a { color: var(--text); }
 .address-picker [data-address-result][hidden] { display:none; }
 .work-location-choice { display:flex; align-items:flex-start; gap:8px; font-size:.875rem; }
 .work-location-choice input { width:auto; margin:3px 0 0; }
+
+.reminder-settings { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+.reminder-settings h2,.reminder-settings p { margin:0 0 5px; }
+.reminder-settings label { display:grid; gap:4px; font-size:.875rem; }
+.reminder-settings input { min-width:105px; }

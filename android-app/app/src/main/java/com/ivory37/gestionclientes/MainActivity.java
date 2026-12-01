@@ -53,7 +53,7 @@ public final class MainActivity extends Activity {
     private static final String HOSTED_PREFIX = "/gestion-clientes/";
     private static final String GRAFCAN_EMBED_HOST = "visor-incrustable.devops.grafcan.es";
     private static final String HOSTED_URL = "https://" + HOSTED_HOST + HOSTED_PREFIX;
-    private static final String CHANNEL_ID = "gestion_clientes_reminders";
+    private static final String CHANNEL_ID = ReminderReceiver.CHANNEL;
     private static final String BRIDGE_PREFS = "gestion_clientes_android_bridge";
     private static final String STORAGE_SHADOW_KEY = "web_storage_shadow_v1";
     private static final int REQUEST_PICK_FILE = 4101;
@@ -155,6 +155,7 @@ public final class MainActivity extends Activity {
                     view.clearHistory();
                 }
                 if (loadingOverlay != null) loadingOverlay.setVisibility(View.GONE);
+                openReminderScreen();
             }
 
             @Override
@@ -471,6 +472,21 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openReminderScreen();
+    }
+
+    private void openReminderScreen() {
+        Intent launch = getIntent();
+        if (webView == null || !launch.getBooleanExtra(ReminderReceiver.OPEN_MY_DAY, false)) return;
+        webView.evaluateJavascript("typeof window.__gcOpenReminders === 'function' && window.__gcOpenReminders()", result -> {
+            if ("true".equals(result)) launch.removeExtra(ReminderReceiver.OPEN_MY_DAY);
+        });
+    }
+
+    @Override
     protected void onPause() {
         if (webView != null) webView.onPause();
         super.onPause();
@@ -523,6 +539,11 @@ public final class MainActivity extends Activity {
                 }
                 refreshNotificationLabel();
             });
+        }
+
+        @JavascriptInterface
+        public boolean syncReminderPlan(String input) {
+            return ReminderReceiver.replacePlan(MainActivity.this, input);
         }
 
         @JavascriptInterface

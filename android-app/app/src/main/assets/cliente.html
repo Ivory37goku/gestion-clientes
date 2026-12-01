@@ -45,6 +45,7 @@
       <footer class="footer" id="footer">Propuesta compartida con Gestión Clientes</footer>
     </main>
   </div>
+  <script src="./core.js?v=1.0.49"></script>
   <script src="./supabase-config.js"></script>
   <script>
     (function () {
@@ -88,7 +89,7 @@
       function renderItems() {
         const quote=data.quote; const body=$('items-body'); body.textContent='';
         if(!Array.isArray(quote.items)||!quote.items.length) return;
-        quote.items.forEach(line=>{ const row=document.createElement('tr'); [line.category,line.description,number(line.quantity),line.unit,money(line.unitPrice),money(line.amount)].forEach((value,index)=>{ const cell=element('td',index===2||index===4||index===5?'numeric':'',value); row.appendChild(cell); }); body.appendChild(row); });
+        quote.items.forEach(line=>{ const row=document.createElement('tr'); [line.category,window.GestionClientesCore.customerMaterialDescription(line.description) || line.category,number(line.quantity),line.unit,money(line.unitPrice),money(line.amount)].forEach((value,index)=>{ const cell=element('td',index===2||index===4||index===5?'numeric':'',value); row.appendChild(cell); }); body.appendChild(row); });
         $('items-section').hidden=false;
         $('quote-subtotal').textContent=money(quote.amount);
         $('quote-tax').textContent=money(Number(quote.total)-Number(quote.amount));

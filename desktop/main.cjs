@@ -2,7 +2,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const { fileURLToPath, pathToFileURL } = require('node:url');
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, Notification } = require('electron');
 
 const APP_ID = 'com.ivory37.gestionclientes.desktop';
 const APP_NAME = 'Gestión Clientes';
@@ -70,6 +70,23 @@ ipcMain.on('gestionclientes:read-storage-shadow', (event) => {
 
 ipcMain.on('gestionclientes:write-storage-shadow', (event, raw) => {
   if (isTrustedAppDocument(event.senderFrame?.url || '')) void writeStorageShadow(raw);
+});
+
+ipcMain.handle('gestionclientes:show-reminder', (event, title, body) => {
+  if (!isTrustedAppDocument(event.senderFrame?.url) || typeof title !== 'string' ||
+      typeof body !== 'string' || title.length > 120 || body.length > 480 || !Notification.isSupported()) return false;
+  const notice = new Notification({ title, body });
+  notice.on('click', () => {
+    const target = BrowserWindow.fromWebContents(event.sender);
+    if (!target || target.isDestroyed()) return;
+    if (target.isMinimized()) target.restore();
+    target.show();
+    if (isTrustedAppDocument(target.webContents.getURL())) {
+      void target.webContents.executeJavaScript("window.__gcOpenReminders?.()").catch(() => {});
+    }
+  });
+  notice.show();
+  return true;
 });
 
 ipcMain.handle('gestionclientes:save-file', async (event, fileName, mimeType, encoded) => {
