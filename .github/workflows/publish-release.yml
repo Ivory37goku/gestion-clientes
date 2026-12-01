@@ -151,10 +151,17 @@ jobs:
             cat app.log
             exit 1
           '
+      - name: Preparar instalador DEB
+        shell: bash
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          bash scripts/package-linux-deb.sh "$version" "desktop-dist/gestion-clientes-$version-linux-x64.AppImage" "desktop-dist/gestion-clientes-$version-linux-amd64.deb"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-release
-          path: desktop-dist/*.AppImage
+          path: |
+            desktop-dist/*.AppImage
+            desktop-dist/*.deb
           if-no-files-found: error
 
   publish:
@@ -186,14 +193,15 @@ jobs:
           apk="android-assets/gestion-clientes-$version-android.apk"
           exe="release-assets/gestion-clientes-windows.exe"
           linux="release-assets/gestion-clientes-$version-linux-x64.AppImage"
-          test -s "$apk" && test -s "$exe" && test -s "$linux"
+          deb="release-assets/gestion-clientes-$version-linux-amd64.deb"
+          test -s "$apk" && test -s "$exe" && test -s "$linux" && test -s "$deb"
           final="release-assets/gestion-clientes-$version-windows.exe"
           mv "$exe" "$final"
           if gh release view "$tag" --json url > /dev/null 2>&1; then
             echo "La versión ya está publicada."
             exit 0
           fi
-          assets=("$final" "$apk" "$linux")
+          assets=("$final" "$apk" "$linux" "$deb")
           compat="android-assets/gestion-clientes-$version-compatibilidad.apk"
           if [[ -s "$compat" ]]; then assets+=("$compat"); fi
           notes="El APK principal conserva la firma del APK firmado con GitHub Actions."
