@@ -890,3 +890,14 @@ html[data-theme="light"] .quote-source-links a { color: var(--text); }
 .quote-internal summary { cursor: pointer; padding-block: 7px; }
 .quote-internal li { overflow-wrap: anywhere; }
 @media print { .quote-internal { display: none !important; } }
+
+.customer-document { background:#fff; color:#152630; border-radius:12px; padding:clamp(16px,4vw,36px); overflow-wrap:anywhere; }
+.customer-document img { display:block; max-width:120px; max-height:60px; object-fit:contain; margin-bottom:12px; }
+.customer-document h3 { color:#0d5e54; margin:0 0 6px; }
+.customer-document p { margin:0 0 15px; white-space:pre-wrap; }
+.customer-document dl { margin:0 0 16px; }
+.customer-document dl > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:8px; padding:6px 0; border-bottom:1px solid #dfe7ea; }
+.customer-document dd { margin:0; font-weight:650; }
+.customer-document ul { list-style:none; margin:0 0 16px; padding:0; }
+.customer-document li { display:grid; gap:4px; padding:8px 0; border-bottom:1px solid #dfe7ea; }
+.customer-document-totals > div:last-child { color:#0d5e54; font-weight:800; }

@@ -2966,7 +2966,8 @@ notify pgrst, 'reload schema';`;
     const quoteInvoiceAction = type !== 'quote' ? '' : linkedInvoice
       ? '<button type="button" class="btn btn-primary btn-sm" data-action="detail" data-type="invoice" data-id="' + esc(linkedInvoice.id) + '">Abrir factura</button>'
       : item.status !== 'Rechazada' ? '<button type="button" class="btn btn-primary btn-sm" data-action="quote-to-invoice" data-id="' + esc(id) + '">Crear factura</button>' : '';
-    const extraActions = type === 'lead' && !item.clientId && item.stage !== 'Perdido' ? '<button type="button" class="btn btn-primary btn-sm" data-action="convert-lead" data-id="' + esc(id) + '">Pasar a cliente</button>' : type === 'quote' ? '<button class="btn btn-sm" data-action="print-quote" data-id="' + esc(id) + '">Imprimir / guardar PDF</button><button type="button" class="btn btn-sm" data-action="share-quote" data-id="' + esc(id) + '">Vista de cliente / compartir</button>' + quoteInvoiceAction : type === 'document' ? documentAction(item) : type === 'invoice' ? '<button type="button" class="btn btn-sm" data-action="invoice-attachment" data-id="' + esc(id) + '">Adjuntar justificante</button><button class="btn btn-sm" data-action="print">Imprimir / guardar PDF</button>' + (outstanding(item) > 0 ? '<button class="btn btn-primary btn-sm" data-action="payment" data-id="' + esc(id) + '">Registrar cobro</button>' : '') : '';
+    const documentActionButton = '<button type="button" class="btn btn-sm" data-action="preview-customer-document" data-type="' + esc(type) + '" data-id="' + esc(id) + '">Vista de cliente / compartir PDF</button>';
+    const extraActions = type === 'lead' && !item.clientId && item.stage !== 'Perdido' ? '<button type="button" class="btn btn-primary btn-sm" data-action="convert-lead" data-id="' + esc(id) + '">Pasar a cliente</button>' : type === 'quote' ? documentActionButton + quoteInvoiceAction : type === 'document' ? documentAction(item) : type === 'invoice' ? '<button type="button" class="btn btn-sm" data-action="invoice-attachment" data-id="' + esc(id) + '">Adjuntar justificante</button>' + documentActionButton + (outstanding(item) > 0 ? '<button class="btn btn-primary btn-sm" data-action="payment" data-id="' + esc(id) + '">Registrar cobro</button>' : '') : '';
     const breakdown = type === 'quote' ? quoteBreakdown(item) : type === 'invoice' && Array.isArray(item.items) && item.items.length ? quoteBreakdown(item) : '';
     const materialsMarkup = type === 'quote' ? quoteMaterialsMarkup(item) : '';
     const quoteInternal = type === 'quote' ? quoteRevisionMarkup(item) + quoteActualCostMarkup(item) : '';
@@ -4086,7 +4087,7 @@ notify pgrst, 'reload schema';`;
     }
     const previousQuote = clone(q);
     const time = nowIso();
-    const invoice = { id: uid(), title: q.title, number: '', clientId: q.clientId, workId: q.workId, date: today, due: '', amount: num(q.amount), items: Array.isArray(q.items) ? clone(q.items) : [], taxName: q.taxName || data.company.taxName || 'IGIC', taxRate: num(q.taxRate), status: 'Borrador', notes: q.notes || 'Creada desde presupuesto ' + (q.number || q.title), createdAt: time, updatedAt: time, sourceQuoteId: q.id };
+    const invoice = { id: uid(), title: q.title, number: '', clientId: q.clientId, workId: q.workId, date: today, due: '', amount: num(q.amount), items: Array.isArray(q.items) ? clone(q.items) : [], taxName: q.taxName || data.company.taxName || 'IGIC', taxRate: num(q.taxRate), status: 'Borrador', notes: '', createdAt: time, updatedAt: time, sourceQuoteId: q.id };
     if (!commitChange(() => {
       data.invoices.unshift(invoice);
       const currentQuote = data.quotes.find(x => x.id === id);
@@ -4465,6 +4466,99 @@ notify pgrst, 'reload schema';`;
     const saved = await download('gestion-clientes-informe-' + today + '.csv', '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
     toast(saved ? 'Informe CSV guardado.' : 'No se pudo guardar el informe CSV.', saved ? 'good' : 'bad');
   }
+  function openCustomerDocument(type, id) {
+    const invoice = type === 'invoice';
+    const item = (invoice ? data.invoices : data.quotes).find(row => row.id === id);
+    if (!item || (!invoice && !confirmQuoteReview(item))) return;
+    const label = invoice ? 'Factura' : 'Presupuesto';
+    const client = data.clients.find(row => row.id === item.clientId) || {};
+    const brand = normalizeBranding(data.company.branding);
+    const sourceQuote = invoice && data.quotes.find(row => row.id === item.sourceQuoteId);
+    const copiedQuoteNotes = sourceQuote && (sourceQuote.notes === item.notes ||
+      (sourceQuote.revisions || []).some(revision => revision.snapshot?.notes === item.notes));
+    const notes = invoice ? (copiedQuoteNotes ? '' : item.notes) : item.clientTerms;
+    const fields = [
+      ['Emisor', data.company.name || brand.appName],
+      ['NIF / CIF del emisor', data.company.taxId],
+      ['Dirección del emisor', data.company.address],
+      ['Contacto', [data.company.phone, data.company.email].filter(Boolean).join(' · ')],
+      ['Cliente', [client.company, client.name].filter(Boolean).filter((value, i, all) => all.indexOf(value) === i).join(' · ')],
+      ['NIF / CIF del cliente', client.taxId],
+      ['Dirección del cliente', client.address],
+      ['Fecha de emisión', dateFmt(item.date)],
+      [invoice ? 'Vencimiento' : 'Válido hasta', (invoice ? item.due : item.validUntil) ? dateFmt(invoice ? item.due : item.validUntil) : '']
+    ].filter(([, value]) => value);
+    const lines = (Array.isArray(item.items) ? item.items : []).map(line => [
+      [line.category, line.description].filter(Boolean).join(' · '),
+      num(line.quantity).toLocaleString('es-ES') + ' ' + (line.unit || 'ud') + ' × ' + money(line.unitPrice),
+      money(quoteLineTotal(line))
+    ]);
+    const totals = [
+      ['Base imponible', money(item.amount)],
+      [(item.taxName || 'IGIC') + ' (' + num(item.taxRate) + ' %)', money(taxAmount(item))],
+      ['Total', money(total(item))]
+    ];
+    const study = !invoice && data.works.find(work => work.id === item.workId)?.solarStudy;
+    const result = study?.result;
+    const solar = result ? [
+      ['Producción anual estimada', solarNumber(result.annualKwh) + ' kWh'],
+      ['Rendimiento', solarNumber(result.specificYield) + ' kWh/kWp'],
+      ['Potencia', solarNumber(study.config?.peakPower || result.config?.peakPower) + ' kWp'],
+      ['Radiación anual', solarNumber(result.annualIrradiation) + ' kWh/m²'],
+      ...(result.monthly || []).map(row => [monthName(row.month), solarNumber(row.energyKwh) + ' kWh']),
+      ['Fuente', 'PVGIS 5.3 (Comisión Europea, JRC). La producción real depende de la instalación y las sombras.']
+    ] : [];
+    const title = [label, item.number].filter(Boolean).join(' ');
+    const model = { title, subject: item.title, logo: brand.logoData, fields, lines, totals, solar, notes, notesLabel: invoice ? 'Detalle' : 'Condiciones' };
+    const fieldMarkup = rows => rows.map(([key, value]) => '<div><dt>' + esc(key) + '</dt><dd>' + esc(value) + '</dd></div>').join('');
+    const lineMarkup = lines.length ? '<h3>Partidas</h3><ul>' + lines.map(([description, quantity, amount]) =>
+      '<li><strong>' + esc(description) + '</strong><span>' + esc(quantity + ' · ' + amount) + '</span></li>').join('') + '</ul>' : '';
+    $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="backdrop"><section class="modal customer-document-modal" role="dialog" aria-modal="true" aria-labelledby="customer-document-title"><div class="modal-head"><h2 id="customer-document-title">Vista de cliente</h2><button class="close-btn" type="button" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body"><article class="customer-document">' +
+      (model.logo ? '<img alt="" src="' + esc(model.logo) + '">' : '') + '<h3>' + esc(title) + '</h3><p>' + esc(model.subject) + '</p><dl>' + fieldMarkup(fields) + '</dl>' +
+      lineMarkup + '<dl class="customer-document-totals">' + fieldMarkup(totals) + '</dl>' + (notes ? '<h3>' + model.notesLabel + '</h3><p>' + esc(notes) + '</p>' : '') +
+      (solar.length ? '<h3>Estimación solar</h3><dl>' + fieldMarkup(solar) + '</dl>' : '') +
+      '</article><p class="modal-note" role="status"></p></div><div class="modal-foot"><div><button type="button" class="btn btn-sm" data-action="detail" data-type="' + type + '" data-id="' + esc(id) + '">Volver a la ficha</button>' +
+      (invoice ? '' : '<button type="button" class="btn btn-sm" data-action="share-quote" data-id="' + esc(id) + '">Enlace seguro</button>') +
+      '</div><div><button type="button" class="btn btn-sm" data-document-pdf="download">Descargar PDF</button><button type="button" class="btn btn-primary btn-sm" data-document-pdf="share">Compartir PDF</button></div></div></section></div>';
+    const modal = $('.customer-document-modal');
+    const status = $('[role="status"]', modal);
+    const fileName = (label.toLowerCase() + '-' + (item.number || item.title || 'cliente')).replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 100) + '.pdf';
+    const buttons = $$('[data-document-pdf]', modal);
+    let pdf;
+    buttons.forEach(button => button.addEventListener('click', async () => {
+      buttons.forEach(control => { control.disabled = true; });
+      status.textContent = 'Preparando PDF…';
+      try {
+        pdf ||= await window.GestionDelivery.generateCustomerPdf(model);
+        if (!modal.isConnected) return;
+        const share = button.dataset.documentPdf === 'share';
+        if (share && window.AndroidBridge?.sharePdf?.(toBase64Utf8(pdf), fileName)) {
+          status.textContent = 'PDF listo para compartir.';
+          return;
+        }
+        if (share && typeof navigator.share === 'function') {
+          const files = [new File([pdf], fileName, { type: 'application/pdf' })];
+          if (navigator.canShare?.({ files })) {
+            try {
+              await navigator.share({ files });
+              status.textContent = 'PDF entregado al menú de compartir.';
+              return;
+            } catch (error) {
+              if (error.name === 'AbortError') { status.textContent = 'Puedes volver a compartir el PDF.'; return; }
+            }
+          }
+        }
+        const saved = await download(fileName, pdf, 'application/pdf');
+        status.textContent = saved ? 'PDF guardado. Puedes adjuntarlo en WhatsApp o correo.' : 'El PDF no se guardó. Puedes intentarlo de nuevo.';
+      } catch (error) {
+        console.error('PDF de cliente:', error);
+        status.textContent = 'No se pudo preparar el PDF. Vuelve a intentarlo.';
+      } finally {
+        buttons.forEach(control => { control.disabled = false; });
+      }
+    }));
+  }
+
   function printPage() {
     if (window.AndroidBridge && typeof window.AndroidBridge.printReport === 'function') window.AndroidBridge.printReport();
     else window.print();
@@ -4571,12 +4665,10 @@ notify pgrst, 'reload schema';`;
     if (action === 'sync-lead-location') { syncLeadLocationNow(target.dataset.id); return; }
     if (action === 'solar-config') { openSolarConfig(target.dataset.id); return; }
     if (action === 'solar-download') { downloadSolarResult(target.dataset.id); return; }
-    if (action === 'share-quote' || action === 'print-quote') {
+    if (action === 'preview-customer-document') { openCustomerDocument(target.dataset.type, target.dataset.id); return; }
+    if (action === 'share-quote') {
       const quote = data.quotes.find(item => item.id === target.dataset.id);
-      if (quote && confirmQuoteReview(quote)) {
-        if (action === 'print-quote') printPage();
-        else openQuoteShare(quote.id);
-      }
+      if (quote) openQuoteShare(quote.id);
       return;
     }
     if (action === 'quote-restore-revision') {

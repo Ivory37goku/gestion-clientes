@@ -207,5 +207,95 @@
     return pdf.save();
   }
 
-  window.GestionDelivery = { photos, checks, consent, limit, photoLabel, date, imageUrl, missing, compress, signature, details, generatePdf };
+  async function generateCustomerPdf(model) {
+    const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+    const pdf = await PDFDocument.create();
+    pdf.setTitle(model.title);
+    const regular = await pdf.embedFont(StandardFonts.Helvetica);
+    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const supported = new Set(regular.getCharacterSet());
+    const ink = rgb(0.08, 0.15, 0.2);
+    const accent = rgb(0.05, 0.37, 0.33);
+    const margin = 44;
+    let page, y;
+    function nextPage() {
+      page = pdf.addPage([595, 842]);
+      page.drawRectangle({ x: 0, y: 834, width: 595, height: 8, color: accent });
+      page.drawText(String(pdf.getPageCount()), { x: 545, y: 24, size: 9, font: regular, color: ink });
+      y = 792;
+    }
+    function reserve(height) {
+      if (y - height < 42) nextPage();
+    }
+    function text(value, size = 11, font = regular, color = ink) {
+      const safe = Array.from(String(value ?? '').normalize('NFC').replace(/[\u00a0\u202f]/g, ' '),
+        char => char === '\n' || char === '\r' || supported.has(char.codePointAt(0)) ? char : '?').join('');
+      for (const paragraph of safe.split(/\r?\n/)) {
+        let line = '';
+        for (const word of paragraph.trim().split(/\s+/)) {
+          const candidate = line ? line + ' ' + word : word;
+          if (font.widthOfTextAtSize(candidate, size) <= 595 - 2 * margin) { line = candidate; continue; }
+          if (line) { drawLine(line); line = ''; }
+          for (const character of word) {
+            if (font.widthOfTextAtSize(line + character, size) > 595 - 2 * margin) {
+              drawLine(line);
+              line = '';
+            }
+            line += character;
+          }
+        }
+        drawLine(line);
+      }
+      function drawLine(line) {
+        reserve(size + 6);
+        if (line) page.drawText(line, { x: margin, y, size, font, color });
+        y -= size + 6;
+      }
+    }
+    function heading(value) {
+      reserve(48);
+      y -= 10;
+      text(value, 13, bold, accent);
+    }
+    nextPage();
+    if (model.logo) {
+      try {
+        const image = new Image();
+        image.src = model.logo;
+        await image.decode();
+        const scale = Math.min(1, 240 / image.naturalWidth, 120 / image.naturalHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        const logo = await pdf.embedPng(canvas.toDataURL('image/png'));
+        const bounds = logo.scale(0.5);
+        page.drawImage(logo, { x: margin, y: y - bounds.height, ...bounds });
+        y -= bounds.height + 16;
+      } catch (_) { /* A damaged logo must not prevent sharing the document. */ }
+    }
+    text(model.title, 24, bold, accent);
+    text(model.subject, 15, bold);
+    y -= 8;
+    model.fields.forEach(([label, value]) => text(label + ': ' + value));
+    if (model.lines.length) {
+      heading('Partidas');
+      for (const [description, quantity, amount] of model.lines) {
+        reserve(42);
+        text(description, 11, bold);
+        text(quantity + ' · ' + amount);
+        y -= 4;
+      }
+    }
+    heading('Importes');
+    model.totals.forEach(([label, value]) => text(label + ': ' + value, label === 'Total' ? 14 : 11, label === 'Total' ? bold : regular));
+    if (model.notes) { heading(model.notesLabel); text(model.notes); }
+    if (model.solar.length) {
+      heading('Estimación solar');
+      model.solar.forEach(([label, value]) => text(label + ': ' + value));
+    }
+    return pdf.save();
+  }
+
+  window.GestionDelivery = { photos, checks, consent, limit, photoLabel, date, imageUrl, missing, compress, signature, details, generatePdf, generateCustomerPdf };
 })();
