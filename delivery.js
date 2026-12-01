@@ -216,28 +216,41 @@
     const supported = new Set(regular.getCharacterSet());
     const ink = rgb(0.08, 0.15, 0.2);
     const accent = rgb(0.05, 0.37, 0.33);
+    const soft = rgb(0.91, 0.96, 0.95);
+    const rule = rgb(0.82, 0.89, 0.88);
+    const white = rgb(1, 1, 1);
     const margin = 44;
-    let page, y;
+    const tableWidth = 595 - 2 * margin;
+    const numericEdges = [369, 464, 541];
+    function aligned(value, edge, baseline, font = regular, size = 10) {
+      const safe = clean(value).replace(/\s+/g, ' ');
+      page.drawText(safe, { x: edge - font.widthOfTextAtSize(safe, size), y: baseline, size, font, color: ink });
+    }
+    let page, y, inTable = false;
     function nextPage() {
       page = pdf.addPage([595, 842]);
       page.drawRectangle({ x: 0, y: 834, width: 595, height: 8, color: accent });
       page.drawText(String(pdf.getPageCount()), { x: 545, y: 24, size: 9, font: regular, color: ink });
+      page.drawLine({ start: { x: margin, y: 38 }, end: { x: 595 - margin, y: 38 }, thickness: 0.7, color: rule });
       y = 792;
+      if (inTable) tableHeader();
     }
     function reserve(height) {
       if (y - height < 42) nextPage();
     }
-    function text(value, size = 11, font = regular, color = ink) {
-      const safe = Array.from(String(value ?? '').normalize('NFC').replace(/[\u00a0\u202f]/g, ' '),
+    function clean(value) {
+      return Array.from(String(value ?? '').normalize('NFC').replace(/[\u00a0\u202f]/g, ' '),
         char => char === '\n' || char === '\r' || supported.has(char.codePointAt(0)) ? char : '?').join('');
-      for (const paragraph of safe.split(/\r?\n/)) {
+    }
+    function text(value, size = 11, font = regular, color = ink, width = tableWidth, inset = 0) {
+      for (const paragraph of clean(value).split(/\r?\n/)) {
         let line = '';
         for (const word of paragraph.trim().split(/\s+/)) {
           const candidate = line ? line + ' ' + word : word;
-          if (font.widthOfTextAtSize(candidate, size) <= 595 - 2 * margin) { line = candidate; continue; }
+          if (font.widthOfTextAtSize(candidate, size) <= width) { line = candidate; continue; }
           if (line) { drawLine(line); line = ''; }
           for (const character of word) {
-            if (font.widthOfTextAtSize(line + character, size) > 595 - 2 * margin) {
+            if (font.widthOfTextAtSize(line + character, size) > width) {
               drawLine(line);
               line = '';
             }
@@ -248,7 +261,7 @@
       }
       function drawLine(line) {
         reserve(size + 6);
-        if (line) page.drawText(line, { x: margin, y, size, font, color });
+        if (line) page.drawText(line, { x: margin + inset, y, size, font, color });
         y -= size + 6;
       }
     }
@@ -274,21 +287,41 @@
         y -= bounds.height + 16;
       } catch (_) { /* A damaged logo must not prevent sharing the document. */ }
     }
-    text(model.title, 24, bold, accent);
-    text(model.subject, 15, bold);
-    y -= 8;
+    page.drawRectangle({ x: margin, y: y - 36, width: tableWidth, height: 54, color: accent });
+    text(model.title, 22, bold, white, tableWidth - 24, 12);
+    y -= 24;
+    text(model.subject, 16, bold);
+    heading('Datos del documento');
     model.fields.forEach(([label, value]) => text(label + ': ' + value));
-    if (model.lines.length) {
-      heading('Partidas');
-      for (const [description, quantity, amount] of model.lines) {
-        reserve(42);
-        text(description, 11, bold);
-        text(quantity + ' · ' + amount);
-        y -= 4;
-      }
+    function tableHeader() {
+      page.drawRectangle({ x: margin, y: y - 10, width: tableWidth, height: 24, color: soft });
+      page.drawText('Concepto', { x: margin + 7, y, font: bold, size: 10, color: ink });
+      ['Cantidad', 'Precio unit.', 'Importe'].forEach((value, i) => aligned(value, numericEdges[i], y, bold));
+      y -= 25;
     }
-    heading('Importes');
-    model.totals.forEach(([label, value]) => text(label + ': ' + value, label === 'Total' ? 14 : 11, label === 'Total' ? bold : regular));
+    if (model.lines.length) {
+      heading('Desglose de partidas');
+      reserve(68);
+      inTable = true;
+      tableHeader();
+      for (const [description, quantity, unitPrice, amount, category] of model.lines) {
+        reserve(42);
+        text(category, 9, regular, accent, 252, 7);
+        [quantity, unitPrice, amount].forEach((value, i) => aligned(value, numericEdges[i], y, i === 2 ? bold : regular));
+        text(description, 10, bold, ink, 252, 7);
+        page.drawLine({ start: { x: margin, y: y + 3 }, end: { x: 595 - margin, y: y + 3 }, thickness: 0.5, color: rule });
+        y -= 8;
+      }
+      inTable = false;
+    }
+    reserve(100);
+    heading('Resumen de importes');
+    model.totals.forEach(([label, value], i) => {
+      const isTotal = i === model.totals.length - 1;
+      if (isTotal) page.drawRectangle({ x: margin, y: y - 9, width: tableWidth, height: 25, color: soft });
+      aligned(value, numericEdges[2], y, isTotal ? bold : regular, isTotal ? 14 : 11);
+      text(label, isTotal ? 14 : 11, isTotal ? bold : regular, ink, 300, 7);
+    });
     if (model.notes) { heading(model.notesLabel); text(model.notes); }
     if (model.solar.length) {
       heading('Estimación solar');

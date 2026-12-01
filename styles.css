@@ -901,3 +901,21 @@ html[data-theme="light"] .quote-source-links a { color: var(--text); }
 .customer-document ul { list-style:none; margin:0 0 16px; padding:0; }
 .customer-document li { display:grid; gap:4px; padding:8px 0; border-bottom:1px solid #dfe7ea; }
 .customer-document-totals > div:last-child { color:#0d5e54; font-weight:800; }
+.customer-document-modal { width:min(840px,100%); }
+.customer-document-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:16px; background:#103a36; color:#fff; margin:-8px -8px 20px; border-radius:9px; padding:clamp(16px,4vw,25px); }
+.customer-document-header h3 { color:#fff; font-size:clamp(20px,4vw,30px); }
+.customer-document-header p { color:#d5eeea; margin:4px 0 0; }
+.customer-document-total { display:grid; gap:4px; background:#20524c; color:#f0fffa; border-radius:9px; padding:10px 14px; }
+.customer-document-total span { font-size:12px; }
+.customer-document-total strong { font-size:clamp(20px,4vw,26px); font-variant-numeric:tabular-nums; }
+.customer-document-details { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; margin-bottom:20px; }
+.customer-document-details section,.customer-document-summary { background:#f0f7f6; padding:12px; border-radius:9px; }
+.customer-document-details dl,.customer-document-summary dl { margin-bottom:0; }
+.customer-document-lines { border-collapse:collapse; width:100%; table-layout:fixed; margin:10px 0 16px; min-width:0; font-size:clamp(11px,2.4vw,14px); }
+.customer-document-lines th,.customer-document-lines td { padding:8px 4px; border-bottom:1px solid #dfe7ea; text-align:right; color:#152630; vertical-align:top; }
+.customer-document-lines th { background:#e2eeec; }
+.customer-document-lines :is(th,td):first-child { width:43%; text-align:left; }
+.customer-document-lines td small,.customer-document-lines td strong { display:block; }
+.customer-document-lines td small { color:#496465; margin-bottom:3px; }
+.customer-document-lines td:last-child { font-weight:750; }
+.customer-document-summary { max-width:365px; margin:0 0 16px auto; }

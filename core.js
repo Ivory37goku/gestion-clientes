@@ -178,5 +178,17 @@
     return { unitCost: Math.round((net + Number.EPSILON) * 100) / 100, taxRateApplied: includesTax ? taxRate : 0, includesTax };
   }
 
-  return { COLLECTIONS, migrateInboxEntries, onboardingChecklist, inspectBackup, monthEndKey, fingerprint, makeSyncSnapshot, findSyncConflicts, findUnbasedConflicts, financialMetrics, normalizeSupplierCost };
+  function customerMaterialDescription(value) {
+    const source = /\b(?:obramat|coelca|preoc|cype|ciec canarias|el almac[eé]n fotovoltaico)\b/i;
+    return String(value || '').split(/\s*[·|]\s*|\r?\n/)
+      .map(part => part
+        .replace(/(?:https?:\/\/|www\.)\S+/gi, '')
+        .replace(/(?:^|\s|[,(])(?:proveedor|procedencia|origen del material|referencia de compra|ref\. del proveedor)\s*[:=].*$/i, '')
+        .replace(/\s*[([]?\b(?:obramat|coelca|preoc|cype|ciec canarias|el almac[eé]n fotovoltaico)\b\s*[)\]]?\s*$/i, '')
+        .trim())
+      .filter(part => part && !source.test(part))
+      .join(' · ');
+  }
+
+  return { COLLECTIONS, migrateInboxEntries, onboardingChecklist, inspectBackup, monthEndKey, fingerprint, makeSyncSnapshot, findSyncConflicts, findUnbasedConflicts, financialMetrics, normalizeSupplierCost, customerMaterialDescription };
 });

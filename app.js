@@ -1779,7 +1779,7 @@ notify pgrst, 'reload schema';`;
       version: 1,
       company: { name: data.company.name || 'Nuestra empresa', phone: data.company.phone || '', email: data.company.email || '', brand: { appName: brand.appName, primaryColor: brand.primaryColor, secondaryColor: brand.secondaryColor, monogram: brand.monogram, iconShape: brand.iconShape } },
       clientName: client && (client.name || client.company) || '',
-      quote: { title: quote.title || 'Propuesta de trabajo', number: quote.number || '', date: quote.date || '', validUntil: quote.validUntil || '', taxName: quote.taxName || 'IGIC', taxRate: num(quote.taxRate), amount: num(quote.amount), total: total(quote), clientTerms: quote.clientTerms || '', items: (Array.isArray(quote.items) ? quote.items : []).map(line => ({ category: line.category || 'Otros', description: line.description || '', quantity: num(line.quantity), unit: line.unit || 'ud', unitPrice: num(line.unitPrice), amount: quoteLineTotal(line) })) },
+      quote: { title: quote.title || 'Propuesta de trabajo', number: quote.number || '', date: quote.date || '', validUntil: quote.validUntil || '', taxName: quote.taxName || 'IGIC', taxRate: num(quote.taxRate), amount: num(quote.amount), total: total(quote), clientTerms: quote.clientTerms || '', items: (Array.isArray(quote.items) ? quote.items : []).map(line => ({ category: line.category || 'Otros', description: CORE.customerMaterialDescription(line.description) || line.category || 'Partida', quantity: num(line.quantity), unit: line.unit || 'ud', unitPrice: num(line.unitPrice), amount: quoteLineTotal(line) })) },
       solar: study ? { annualKwh: num(study.annualKwh), specificYield: num(study.specificYield), annualIrradiation: num(study.annualIrradiation), peakPower: num(study.config && study.config.peakPower), monthly: (study.monthly || []).map(row => ({ month: num(row.month), energyKwh: num(row.energyKwh) })) } : null
     };
   }
@@ -4489,9 +4489,9 @@ notify pgrst, 'reload schema';`;
       [invoice ? 'Vencimiento' : 'Válido hasta', (invoice ? item.due : item.validUntil) ? dateFmt(invoice ? item.due : item.validUntil) : '']
     ].filter(([, value]) => value);
     const lines = (Array.isArray(item.items) ? item.items : []).map(line => [
-      [line.category, line.description].filter(Boolean).join(' · '),
-      num(line.quantity).toLocaleString('es-ES') + ' ' + (line.unit || 'ud') + ' × ' + money(line.unitPrice),
-      money(quoteLineTotal(line))
+      CORE.customerMaterialDescription(line.description) || line.category || 'Partida',
+      num(line.quantity).toLocaleString('es-ES') + ' ' + (line.unit || 'ud'),
+      money(line.unitPrice), money(quoteLineTotal(line)), line.category || 'Otros'
     ]);
     const totals = [
       ['Base imponible', money(item.amount)],
@@ -4511,11 +4511,13 @@ notify pgrst, 'reload schema';`;
     const title = [label, item.number].filter(Boolean).join(' ');
     const model = { title, subject: item.title, logo: brand.logoData, fields, lines, totals, solar, notes, notesLabel: invoice ? 'Detalle' : 'Condiciones' };
     const fieldMarkup = rows => rows.map(([key, value]) => '<div><dt>' + esc(key) + '</dt><dd>' + esc(value) + '</dd></div>').join('');
-    const lineMarkup = lines.length ? '<h3>Partidas</h3><ul>' + lines.map(([description, quantity, amount]) =>
-      '<li><strong>' + esc(description) + '</strong><span>' + esc(quantity + ' · ' + amount) + '</span></li>').join('') + '</ul>' : '';
+    const lineMarkup = lines.length ? '<h3>Desglose de partidas</h3><table class="customer-document-lines"><thead><tr><th>Concepto</th><th>Cantidad</th><th>Precio unit.</th><th>Importe</th></tr></thead><tbody>' + lines.map(([description, quantity, unitPrice, amount, category]) =>
+      '<tr><td><small>' + esc(category) + '</small><strong>' + esc(description) + '</strong></td><td>' + esc(quantity) + '</td><td>' + esc(unitPrice) + '</td><td>' + esc(amount) + '</td></tr>').join('') + '</tbody></table>' : '';
     $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="backdrop"><section class="modal customer-document-modal" role="dialog" aria-modal="true" aria-labelledby="customer-document-title"><div class="modal-head"><h2 id="customer-document-title">Vista de cliente</h2><button class="close-btn" type="button" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body"><article class="customer-document">' +
-      (model.logo ? '<img alt="" src="' + esc(model.logo) + '">' : '') + '<h3>' + esc(title) + '</h3><p>' + esc(model.subject) + '</p><dl>' + fieldMarkup(fields) + '</dl>' +
-      lineMarkup + '<dl class="customer-document-totals">' + fieldMarkup(totals) + '</dl>' + (notes ? '<h3>' + model.notesLabel + '</h3><p>' + esc(notes) + '</p>' : '') +
+      '<header class="customer-document-header"><div>' + (model.logo ? '<img alt="" src="' + esc(model.logo) + '">' : '') + '<h3>' + esc(title) + '</h3><p>' + esc(model.subject) + '</p></div><div class="customer-document-total"><span>Total con impuestos</span><strong>' + esc(totals.at(-1)[1]) + '</strong></div></header>' +
+      '<div class="customer-document-details"><section><h3>Emisor</h3><dl>' + fieldMarkup(fields.filter(([key]) => ['Emisor', 'NIF / CIF del emisor', 'Dirección del emisor', 'Contacto'].includes(key))) + '</dl></section>' +
+      '<section><h3>Cliente y fechas</h3><dl>' + fieldMarkup(fields.filter(([key]) => !['Emisor', 'NIF / CIF del emisor', 'Dirección del emisor', 'Contacto'].includes(key))) + '</dl></section></div>' +
+      lineMarkup + '<section class="customer-document-summary"><h3>Resumen de importes</h3><dl class="customer-document-totals">' + fieldMarkup(totals) + '</dl></section>' + (notes ? '<h3>' + model.notesLabel + '</h3><p>' + esc(notes) + '</p>' : '') +
       (solar.length ? '<h3>Estimación solar</h3><dl>' + fieldMarkup(solar) + '</dl>' : '') +
       '</article><p class="modal-note" role="status"></p></div><div class="modal-foot"><div><button type="button" class="btn btn-sm" data-action="detail" data-type="' + type + '" data-id="' + esc(id) + '">Volver a la ficha</button>' +
       (invoice ? '' : '<button type="button" class="btn btn-sm" data-action="share-quote" data-id="' + esc(id) + '">Enlace seguro</button>') +
