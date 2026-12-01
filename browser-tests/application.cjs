@@ -18,12 +18,12 @@ test('validates client creation and keeps the record available after reload', as
   await form.getByLabel('Empresa / nombre comercial').fill('Taller Ágil');
   await form.getByLabel('Persona de contacto').fill('Ana de Prueba');
   await submit.click();
-  await page.getByText('Taller Ágil', { exact: true }).waitFor();
+  await page.locator('#view-root').getByText('Taller Ágil', { exact: true }).waitFor();
   await page.reload();
   await page.locator('button.nav-item[data-view="clients"]').click();
   const search = page.locator('#search-input');
   await search.fill('taller agil');
-  await page.getByText('Taller Ágil', { exact: true }).waitFor();
+  await page.locator('#view-root').getByText('Taller Ágil', { exact: true }).waitFor();
   await search.fill('cliente inexistente');
   await page.getByText('No se encontraron resultados', { exact: true }).waitFor();
   assert.deepEqual(errors, []);
