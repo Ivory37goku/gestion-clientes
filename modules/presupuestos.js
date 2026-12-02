@@ -616,13 +616,57 @@
       '<p>Todavía no hay gastos registrados para esta obra.</p>') + '</section>';
   }
 
+  async function invokeQuoteWorker(body) {
+    const config = window.GESTION_CLIENTES_SUPABASE_CONFIG || {};
+    const sessionResult = await app.supa.auth.getSession();
+    const token = sessionResult.data?.session?.access_token;
+    if (!token || !config.quoteWorkerUrl) throw new Error('Sesión o Worker no disponible.');
+    const response = await fetch(config.quoteWorkerUrl, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      credentials: 'omit'
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'Error del Worker.');
+    return result;
+  }
+
+  async function loadQuoteResponses(root, quoteId) {
+    const panel = app.$('[data-quote-responses]', root);
+    if (!app.supa || !app.cloudUser || !app.canUseCloudData(app.cloudUser)) return;
+    panel.textContent = 'Consultando respuestas…';
+    try {
+      const result = await invokeQuoteWorker({ action: 'responses', quoteId });
+      if (result.error) throw result.error;
+      const responses = result.responses || [];
+      if (!responses.length) {
+        panel.textContent = 'Todavía no hay respuestas del cliente.';
+        return;
+      }
+      panel.innerHTML = responses.map(share => {
+        const response = share.customer_response || { decision: share.customer_decision, comment: share.customer_comment, submittedAt: share.responded_at };
+        const date = app.dateFmt(String(response.submittedAt || '').slice(0, 10));
+        const sentDate = app.dateFmt(String(share.created_at || '').slice(0, 10));
+        return '<article class="quote-share-record"><div><strong>' +
+          app.esc(response.decision === 'accepted' ? 'Propuesta aceptada' : 'Cambios solicitados') +
+          '</strong><p>' + app.esc(date + ' · Enlace creado el ' + sentDate) + '</p>' +
+          (response.comment ? '<p>' + app.esc(response.comment) + '</p>' : '') + '</div></article>';
+      }).join('');
+    } catch (_) {
+      panel.textContent = 'No se pudieron consultar las respuestas del cliente.';
+    }
+  }
+
   function openQuoteShare(quoteId) {
     const quote = app.data.quotes.find(row => row.id === quoteId);
     if (!quote) return app.toast('No se encontró el presupuesto para compartir.', 'bad');
     const client = app.data.clients.find(row => row.id === quote.clientId);
-    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal quote-share-modal" data-quote-id="' + app.esc(quoteId) + '" role="dialog" aria-modal="true" aria-labelledby="quote-share-title"><div class="modal-head"><h2 id="quote-share-title">Compartir propuesta con el cliente</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body"><div class="share-proposal-intro"><span class="share-proposal-icon">▤</span><div><strong>' + app.esc(quote.title || 'Propuesta de trabajo') + '</strong><p>' + app.esc((client && (client.name || client.company) || 'Cliente') + (quote.number ? ' · ' + quote.number : '') + ' · Total ' + app.money(app.total(quote))) + '</p></div></div><div class="field"><label for="portal-share-language">Idioma inicial</label><select id="portal-share-language"><option value="es" selected>Español</option><option value="en">English</option><option value="de">Deutsch</option></select></div><p class="share-link-note">El enlace seguro muestra solo la propuesta y los datos de contacto de tu empresa. No incluye notas internas ni costes. Caduca en 90 días y puedes revocarlo cuando quieras. Necesitas iniciar sesión y tener activada la función privada de Supabase.</p><div class="field share-link-field"><label for="portal-share-url">Enlace de la propuesta</label><input id="portal-share-url" type="url" readonly placeholder="Crea un enlace seguro para compartir"></div><div class="share-proposal-actions"><button type="button" class="btn btn-primary" data-action="create-quote-link">Crear enlace seguro · 90 días</button><button type="button" class="btn" data-action="copy-quote-link" disabled>Copiar enlace</button><a class="btn" id="portal-share-preview" href="#" target="_blank" rel="noopener" hidden>Vista previa</a><a class="btn" id="portal-share-whatsapp" href="#" target="_blank" rel="noopener" hidden>Preparar WhatsApp</a><a class="btn" id="portal-share-email" href="#" hidden>Preparar correo</a></div><p class="modal-note" id="quote-share-status"></p><div class="quote-share-existing"><h3>Enlaces de este presupuesto</h3>' + renderQuoteShareRecords(quote) + '</div><p class="modal-note">WhatsApp y correo se preparan para que revises el mensaje y lo envíes tú. No se envía nada automáticamente.</p></div></section></div>';
-    app.$('#modal-root').innerHTML = modal;
+    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal quote-share-modal" data-quote-id="' + app.esc(quoteId) + '" role="dialog" aria-modal="true" aria-labelledby="quote-share-title"><div class="modal-head"><h2 id="quote-share-title">Compartir propuesta con el cliente</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body"><div class="share-proposal-intro"><span class="share-proposal-icon">▤</span><div><strong>' + app.esc(quote.title || 'Propuesta de trabajo') + '</strong><p>' + app.esc((client && (client.name || client.company) || 'Cliente') + (quote.number ? ' · ' + quote.number : '') + ' · Total ' + app.money(app.total(quote))) + '</p></div></div><div class="field"><label for="portal-share-language">Idioma inicial</label><select id="portal-share-language"><option value="es" selected>Español</option><option value="en">English</option><option value="de">Deutsch</option></select></div><p class="share-link-note">El enlace seguro muestra solo la propuesta y los datos de contacto de tu empresa. No incluye notas internas ni costes. Caduca en 90 días y puedes revocarlo cuando quieras. Necesitas iniciar sesión y tener activada la función privada de Supabase.</p><div class="field share-link-field"><label for="portal-share-url">Enlace de la propuesta</label><input id="portal-share-url" type="url" readonly placeholder="Crea un enlace seguro para compartir"></div><div class="share-proposal-actions"><button type="button" class="btn btn-primary" data-action="create-quote-link">Crear enlace seguro · 90 días</button><button type="button" class="btn" data-action="copy-quote-link" disabled>Copiar enlace</button><a class="btn" id="portal-share-preview" href="#" target="_blank" rel="noopener" hidden>Vista previa</a><a class="btn" id="portal-share-whatsapp" href="#" target="_blank" rel="noopener" hidden>Preparar WhatsApp</a><a class="btn" id="portal-share-email" href="#" hidden>Preparar correo</a></div><p class="modal-note" id="quote-share-status"></p><div class="quote-share-existing"><h3>Enlaces de este presupuesto</h3>' + renderQuoteShareRecords(quote) + '</div><section><h3>Respuestas del cliente</h3><div data-quote-responses aria-live="polite">Inicia sesión para consultar las respuestas.</div></section><p class="modal-note">WhatsApp y correo se preparan para que revises el mensaje y lo envíes tú. No se envía nada automáticamente.</p></div></section></div>';
+    const modalRoot = app.$('#modal-root');
+    modalRoot.innerHTML = modal;
     updateQuoteShareModal('es');
+    loadQuoteResponses(app.$('.quote-share-modal', modalRoot), quoteId);
   }
 
   async function createQuoteShare() {
@@ -634,14 +678,12 @@
     const button = app.$('[data-action="create-quote-link"]', root);
     if (button) { button.disabled = true; button.textContent = 'Creando enlace…'; }
     try {
-      const response = await app.supa.functions.invoke('quote-share', { body: { action: 'create', quoteId: quote.id, payload: quotePortalPayload(quote), expiresInDays: 90 } });
-      if (response.error) throw response.error;
-      const result = response.data || {};
+      const result = await invokeQuoteWorker({ action: 'create', quoteId: quote.id, payload: quotePortalPayload(quote) });
       if (!result.token || !result.id || !result.expiresAt) throw new Error('La función no devolvió un enlace completo.');
       const share = { id: result.id, createdAt: app.nowIso(), expiresAt: result.expiresAt, revokedAt: '' };
       const saved = app.commitChange(() => { quote.secureShares = (quote.secureShares || []).concat(share); quote.updatedAt = app.nowIso(); });
       if (!saved) {
-        await app.supa.functions.invoke('quote-share', { body: { action: 'revoke', shareId: result.id } });
+        await invokeQuoteWorker({ action: 'revoke', shareId: result.id });
         return;
       }
       const language = (app.$('#portal-share-language', root) || {}).value || 'es';
@@ -652,7 +694,7 @@
       app.toast('Enlace seguro creado. Caduca el ' + app.dateFmt(String(result.expiresAt).slice(0, 10)) + '.', 'good');
     } catch (error) {
       console.error('No se pudo crear el enlace seguro.', error);
-      app.toast('No se pudo crear el enlace revocable. Comprueba que la migración y la función quote-share estén instaladas en Supabase.', 'bad');
+      app.toast('No se pudo crear el enlace revocable. Comprueba que el Worker de Cloudflare esté desplegado y que has iniciado sesión.', 'bad');
     } finally {
       const currentButton = app.$('[data-action="create-quote-link"]', app.$('#modal-root'));
       if (currentButton) { currentButton.disabled = false; currentButton.textContent = 'Crear enlace seguro · 90 días'; }
@@ -666,8 +708,7 @@
     const share = quote && (quote.secureShares || []).find(row => row.id === shareId);
     if (!share || !confirm('El enlace dejará de mostrar el presupuesto. ¿Revocarlo ahora?')) return;
     try {
-      const response = await app.supa.functions.invoke('quote-share', { body: { action: 'revoke', shareId } });
-      if (response.error) throw response.error;
+      await invokeQuoteWorker({ action: 'revoke', shareId });
       if (!app.commitChange(() => { share.revokedAt = app.nowIso(); quote.updatedAt = app.nowIso(); })) return;
       const root = app.$('.quote-share-modal', app.$('#modal-root'));
       const list = app.$('.quote-share-existing', root);
@@ -675,7 +716,7 @@
       app.toast('Enlace revocado.', 'good');
     } catch (error) {
       console.error('No se pudo revocar el enlace.', error);
-      app.toast('No se pudo revocar el enlace. Comprueba la conexión y la función quote-share.', 'bad');
+      app.toast('No se pudo revocar el enlace. Comprueba la conexión con Cloudflare.', 'bad');
     }
   }
 
