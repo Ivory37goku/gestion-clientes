@@ -19,6 +19,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
       - uses: android-actions/setup-android@v3
         with:
           packages: 'build-tools;37.0.0'
@@ -45,7 +46,10 @@ jobs:
             unset ANDROID_KEYSTORE_BASE64
             export ANDROID_KEYSTORE_FILE="$signing_dir/release.p12"
             sdkmanager 'platforms;android-37.0'
-            (cd android-app && bash ./gradlew --no-daemon assembleRelease)
+            if ! (cd android-app && bash ./gradlew --no-daemon assembleRelease) 2>&1 | tee "$RUNNER_TEMP/android-release.log"; then
+              grep -Fq 'Received status code 429' "$RUNNER_TEMP/android-release.log"
+              (cd android-app && GC_MAVEN_CENTRAL_MIRROR=1 bash ./gradlew --no-daemon assembleRelease)
+            fi
             mkdir -p downloads
             cp android-app/app/build/outputs/apk/release/app-release.apk "$apk"
           fi
