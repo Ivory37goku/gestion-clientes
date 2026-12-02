@@ -3,20 +3,26 @@ plugins {
 }
 
 def webAppRoot = rootProject.projectDir.parentFile
-tasks.register('syncWebAssets', Sync) {
+abstract class SyncWebAssets extends Sync {
+    @Internal
+    abstract DirectoryProperty getWebAssetsDirectory()
+}
+
+def syncWebAssets = tasks.register('syncWebAssets', SyncWebAssets) {
+    webAssetsDirectory.set(layout.buildDirectory.dir('generated/webAssets'))
     from(webAppRoot) {
-        include 'index.html', 'cliente.html', 'privacidad-whatsapp.html', 'core.js', 'delivery.js', 'app.js', 'styles.css', 'manifest.json', 'sw.js', 'supabase-config.js'
+        include 'index.html', 'cliente.html', 'privacidad-whatsapp.html', 'core.js', 'delivery.js', 'app.js', 'styles.css', 'manifest.json', 'sw.js', 'supabase-config.js', 'modules/*.js'
         include 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'brand-icon.svg'
     }
     from(new File(webAppRoot, 'vendor')) {
         into 'vendor'
         include 'supabase.js', 'SUPABASE-LICENSE.txt', 'pdf-lib.min.js', 'PDF-LIB-LICENSE.txt'
     }
-    into layout.projectDirectory.dir('src/main/assets')
+    into webAssetsDirectory
 }
 
-tasks.named('preBuild').configure {
-    dependsOn tasks.named('syncWebAssets')
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    variant.sources.assets.addGeneratedSourceDirectory(syncWebAssets) { it.webAssetsDirectory }
 }
 
 def releaseKeystore = providers.environmentVariable('ANDROID_KEYSTORE_FILE')
@@ -42,8 +48,8 @@ android {
         applicationId 'com.ivory37.gestionclientes'
         minSdk 24
         targetSdk 34
-        versionCode 56
-        versionName '1.0.56'
+        versionCode 57
+        versionName '1.0.57'
     }
 
     buildTypes {

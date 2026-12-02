@@ -158,3 +158,16 @@ test('creates a quote from the simplified mobile form and keeps the total visibl
   assert.match(await detail.locator('.quote-internal details li').first().textContent(), /2 ud.*3 ud/);
 
 });
+
+test('loads feature files and opens the agenda without a connection', async (t) => {
+  const { page, url } = await openApp(t, { serviceWorkers: 'allow' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(url);
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await page.context().setOffline(true);
+  await page.reload();
+  await page.locator('button.nav-item[data-view="agenda"]').click();
+  await page.getByRole('heading', { name: 'Agenda', exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+});

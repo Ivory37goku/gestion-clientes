@@ -1,0 +1,255 @@
+(window.GestionClientesModules ||= Object.create(null))["contactos"] = function (app) {
+  'use strict';
+
+  const INBOX_KEY = 'gestion_clientes_inbox_v1';
+  app.TITLES.inbox = 'Bandeja';
+  function migrateInbox() {
+    try {
+      const pending = localStorage.getItem(INBOX_KEY);
+      if (!pending) return;
+      const legacy = JSON.parse(pending);
+      if (!Array.isArray(legacy)) throw new Error('Formato de bandeja inválido');
+      const known = new Set(app.data.inbox.map(entry => entry.id));
+      const entries = app.CORE.migrateInboxEntries(legacy).filter(entry => !known.has(entry.id));
+      if (entries.length && !app.commitChange(() => { app.data.inbox.push(...entries); })) return;
+      localStorage.removeItem(INBOX_KEY);
+      app.mirrorBridgeStorage();
+    } catch (_) { app.toast('No se pudo importar la bandeja anterior. Se conserva la copia local.', 'bad'); }
+  }
+
+  function readInbox() {
+    const groups = new Map();
+    for (const entry of app.data.inbox) {
+      if (!['lead', 'client'].includes(entry.type) || !entry.contactId) continue;
+      const id = entry.type + ':' + entry.contactId;
+      if (!groups.has(id)) groups.set(id, { id, type: entry.type, contactId: entry.contactId, messages: [] });
+      if (typeof entry.text === 'string' && entry.text) groups.get(id).messages.push(entry);
+    }
+    return Array.from(groups.values(), thread => {
+      thread.messages.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || a.id.localeCompare(b.id));
+      return thread;
+    });
+  }
+
+  function renderInbox() {
+    const heading = '<div class="page-head"><div><h1>Bandeja</h1><p class="page-sub">Guarda borradores y mensajes manuales. Se sincronizan al usar la misma cuenta en el PC y el móvil.</p></div><div class="head-actions">' + (app.cloudUser ? app.btn('Sincronizar ahora', 'cloud-sync', 'btn-sm') : '') + app.assistantButton('inbox', '', 'Redactar con IA local') + '</div></div>';
+    let threads;
+    try { threads = readInbox(); }
+    catch (_) { return heading + app.card('Bandeja no disponible', '<p>Revisa el almacenamiento de este dispositivo.</p>'); }
+    const contacts = [['lead', app.data.leads], ['client', app.data.clients]].flatMap(([type, rows]) => rows.map(row =>
+      '<option value="' + app.esc(type + ':' + row.id) + '">' + (type === 'lead' ? 'Lead · ' : 'Cliente · ') + app.esc(row.name || row.company || '') + '</option>')).join('');
+    const create = '<form id="inbox-create"><div class="field"><label for="inbox-contact">Vincular ficha</label><select id="inbox-contact" name="contact" required><option value="">Selecciona lead o cliente</option>' + contacts + '</select></div><button class="btn btn-primary" type="submit">Crear conversación</button></form>';
+    const rows = threads.map(thread => {
+      const lead = thread.type === 'lead' ? app.data.leads.find(row => row.id === thread.contactId) : null;
+      const clientId = thread.type === 'client' ? thread.contactId : lead && lead.clientId;
+      const client = app.data.clients.find(row => row.id === clientId);
+      const contact = client || lead;
+      const messages = thread.messages.map(message => {
+        const url = message.draft && contact && app.whatsappUrl(contact.phone, message.text);
+        return '<div class="inbox-message"><strong>' + (message.draft ? 'Borrador' : 'Mensaje recibido · registro manual') + '</strong><p>' + app.esc(message.text) + '</p>' +
+          (url ? '<a class="btn btn-sm" href="' + app.esc(url) + '" target="_blank" rel="noopener">Revisar en WhatsApp</a>' : '') + '</div>';
+      }).join('');
+      const link = contact ? app.btn('Abrir ficha', 'detail', 'btn-sm', ' data-type="' + (client ? 'client' : 'lead') + '" data-id="' + app.esc(contact.id) + '"') : '<span class="muted">Ficha no disponible</span>';
+      const form = '<form class="inbox-message-form" data-thread-id="' + app.esc(thread.id) + '"><div class="field"><label>Tipo<select name="direction"><option value="incoming">Mensaje recibido</option><option value="draft">Borrador de respuesta</option></select></label></div><div class="field"><label>Texto<textarea name="text" required maxlength="4000" rows="3"></textarea></label></div><button type="submit" class="btn btn-sm">Guardar en bandeja</button></form>';
+      return app.card(contact && (contact.name || contact.company) || 'Conversación', '<div class="inbox-history">' + messages + '</div>' + form, 'WhatsApp', link);
+    }).join('');
+    return heading + app.card('Nueva conversación manual', create) + rows;
+  }
+
+  function saveInboxForm(form) {
+    const fields = new FormData(form);
+    const threads = readInbox();
+    let entry;
+    if (form.id === 'inbox-create') {
+      const [type, ...parts] = String(fields.get('contact') || '').split(':');
+      const contactId = parts.join(':');
+      const contacts = type === 'lead' ? app.data.leads : type === 'client' ? app.data.clients : [];
+      if (!contacts.some(record => record.id === contactId)) return app.toast('Selecciona una ficha válida.', 'bad');
+      if (threads.some(row => row.type === type && row.contactId === contactId)) return app.toast('Ya existe una conversación para esta ficha.', 'bad');
+      entry = { type, contactId };
+    } else {
+      const thread = threads.find(row => row.id === form.dataset.threadId);
+      const content = String(fields.get('text') || '').trim();
+      if (!thread || !content || content.length > 4000) return app.toast('Introduce un mensaje válido.', 'bad');
+      entry = { type: thread.type, contactId: thread.contactId, text: content, draft: fields.get('direction') === 'draft' };
+    }
+    const timestamp = app.nowIso();
+    if (app.commitChange(() => { app.data.inbox.push({ ...entry, id: app.uid(), createdAt: timestamp, updatedAt: timestamp }); })) app.render();
+  }
+
+  // ── Contactar hoy: cola priorizada, plantillas y registro al contactar ──
+  function cqDays(date) {
+    const start = Date.parse(String(date || '').slice(0, 10) + 'T00:00:00Z');
+    return Number.isFinite(start) ? Math.max(0, (Date.parse(app.today + 'T00:00:00Z') - start) / 86400000) : null;
+  }
+
+  function cqLastContact(type, record) {
+    return app.activitiesFor(type, record).find(activity => activity.kind !== 'Nota') || null;
+  }
+
+  function cqTemplate(lead, idle) {
+    const first = String(lead.name || lead.company || '').trim().split(/\s+/)[0] || '';
+    const me = (app.data.company.owner || '').trim().split(/\s+/)[0] || 'tu equipo';
+    const firm = app.data.company.name || '';
+    const hi = 'Hola' + (first ? ' ' + first : '') + ', soy ' + me + (firm ? ' de ' + firm : '') + '. ';
+    if (lead.stage === 'Nuevo') return hi + 'Gracias por escribirnos. ¿Te va bien que te llame hoy para entender qué necesitas y ver si podemos pasar a verlo?';
+    if (lead.stage === 'Contactado') return hi + 'Te escribo para retomar lo que hablamos. ¿Tienes un momento esta semana para concretar la visita?';
+    if (lead.stage === 'Cualificado') return hi + 'Ya tengo lo necesario para prepararte la propuesta. ¿Quieres que te la envíe hoy o prefieres que antes lo veamos por teléfono?';
+    if (lead.stage === 'Propuesta enviada') return hi + (idle > 10 ? 'Han pasado unos días desde la propuesta y no quiero que se te quede sin respuesta. ¿Pudiste revisarla? Si algo no te encaja, lo ajustamos.' : '¿Pudiste revisar la propuesta que te envié? Cualquier duda, te la explico en cinco minutos.');
+    return hi + 'Quería saber cómo vas con esto. ¿Hablamos?';
+  }
+  function contactQueue() {
+    const out = [];
+    app.data.leads.forEach(l => {
+      if (['Ganado', 'Perdido'].includes(l.stage) || (l.nextDate && l.nextDate > app.today)) return;
+      const last = cqLastContact('lead', l);
+      const idle = cqDays([last?.date, l.lastFollowupAt, l.createdAt].filter(Boolean).sort().at(-1)?.slice(0, 10)); const late = l.nextDate && l.nextDate <= app.today ? cqDays(l.nextDate) : null;
+      if (late === null && (idle === null || idle < 7)) return;
+      const score = (late !== null ? 40 + late * 3 : 0) + Math.min(idle || 0, 30) + Math.min((Number(l.value) || 0) / 1000, 30) + (l.stage === 'Propuesta enviada' ? 25 : l.stage === 'Nuevo' ? 20 : 0);
+      out.push({ lead: l, idle, late, last, score });
+    });
+    return out.sort((a, b) => b.score - a.score);
+  }
+  const cqHeat = (q) => (q.late !== null && q.late > 2) || (q.idle || 0) > 14 ? 'hot' : ((q.late || 0) > 0 || (q.idle || 0) > 9) ? 'warm' : 'cool';
+  function cqArc(queue, showEmptyMarkers = false) {
+    const tones = queue.slice(0, 12).map(cqHeat);
+    const decorative = showEmptyMarkers && tones.length === 0;
+    const markers = decorative ? ['hot', 'hot', 'warm', 'cool', 'cool'] : tones;
+    const dots = markers.map((tone, index) => {
+      const angle = Math.PI * (1 - (index + 1) / (markers.length + 1));
+      const x = (120 + 100 * Math.cos(angle)).toFixed(1);
+      const y = (120 - 100 * Math.sin(angle)).toFixed(1);
+      return '<circle class="cq-dot ' + tone + (decorative ? ' cq-dot-empty' : '') + '" cx="' + x + '" cy="' + y + '" r="5.5"/>';
+    }).join('');
+    return '<svg class="cq-arc" viewBox="0 0 240 132" aria-hidden="true"><path class="cq-arc-track" d="M20 120A100 100 0 0 1 220 120"/><line class="cq-horizon" x1="4" y1="120" x2="236" y2="120"/>' + dots + '</svg>';
+  }
+  function cqReason(entry) {
+    if (entry.late === 0) return 'Seguimiento para hoy';
+    if (entry.late > 0) return 'Seguimiento atrasado ' + entry.late + ' d';
+    return 'Sin contacto desde hace ' + entry.idle + ' días';
+  }
+
+  function contactActions(type, record, idle, editable) {
+    const digits = app.phoneDigits(record.phone);
+    if (digits.length < 10 || digits.length > 15) return '<span class="muted small">Sin teléfono válido</span>';
+    const attributes = ' data-action="queue-contact" data-type="' + type + '" data-id="' + app.esc(record.id) + '"';
+    const draft = cqTemplate(record, idle || 0);
+    const message = '<textarea aria-label="Mensaje sugerido" rows="4" data-contact-message' +
+      (editable ? '' : ' hidden') + '>' + app.esc(draft) + '</textarea>';
+    return (editable ? '<details class="cq-msg"><summary>Mensaje sugerido</summary>' + message + '</details>' : message) +
+      '<a class="btn btn-primary btn-sm" href="tel:+' + digits + '"' + attributes + ' data-kind="Llamada">Llamar</a>' +
+      (app.whatsappUrl(record.phone, '') ? '<a class="btn btn-sm" href="' + app.esc(app.whatsappUrl(record.phone, draft)) +
+        '" target="_blank" rel="noopener"' + attributes + ' data-kind="WhatsApp">WhatsApp</a>' : '');
+  }
+
+  function renderContactQueue(queue) {
+    const counts = { hot: 0, warm: 0, cool: 0 };
+    for (const entry of queue) counts[cqHeat(entry)]++;
+    const stats = ['Urgentes', 'Enfriándose', 'Al día'].map((label, index) => {
+      const tone = ['hot', 'warm', 'cool'][index];
+      return '<div><b class="' + tone + '">' + counts[tone] + '</b><span>' + label + '</span></div>';
+    }).join('');
+    const hero = '<section class="cq-hero">' + cqArc(queue) + '<div class="cq-hero-copy"><strong class="cq-big">' +
+      queue.length + '</strong><span>' + (queue.length === 1 ? 'persona espera tu contacto' : 'personas esperan tu contacto') +
+      '</span></div><div class="cq-stats">' + stats + '</div></section>';
+    const cards = queue.map(entry => {
+      const { lead, last, idle } = entry;
+      const detail = [lead.company && lead.name ? lead.company : '', lead.island, lead.stage, lead.temperature].filter(Boolean).join(' · ');
+      return '<article class="cq-card ' + cqHeat(entry) + '" data-contact-group><header><div><h2>' + app.esc(lead.name || lead.company) +
+        '</h2><p>' + app.esc(detail) + '</p></div><span class="cq-value">' + app.esc(app.money(lead.value)) + '</span></header>' +
+        '<p class="cq-why">' + app.esc(cqReason(entry)) + '</p>' +
+        (last ? '<p class="cq-last"><b>' + app.esc(last.kind + ' · ' + app.dateFmt(last.date)) + '</b> ' + app.esc(String(last.summary || '').slice(0, 140)) +
+        '</p>' : '<p class="cq-last">Todavía no hay contactos registrados.</p>') +
+        '<div class="cq-actions">' + contactActions('lead', lead, idle, true) +
+        '<button class="btn btn-sm" type="button" data-action="contact-snooze" data-id="' + app.esc(lead.id) + '">Posponer 2 días</button>' +
+        '<button class="btn btn-sm" type="button" data-action="detail" data-type="lead" data-id="' + app.esc(lead.id) + '">Ficha</button></div></article>';
+    }).join('');
+    return app.header('Contacto', 'Contactar hoy') + hero + (cards ? '<div class="cq-list">' + cards + '</div>' :
+      app.empty('Sin contactos pendientes', 'Los seguimientos para hoy aparecerán aquí.', 'lead', 'Añadir lead'));
+  }
+
+  function renderCallQueue(leads) {
+    if (!leads.length) return app.card('Modo llamadas', '<p class="muted">Sin seguimientos programados para esta fecha.</p>');
+    app.callQueueIndex = Math.max(0, Math.min(app.callQueueIndex, leads.length - 1));
+    const lead = leads[app.callQueueIndex];
+    const latest = app.activitiesFor('lead', lead).find(activity => activity.kind !== 'Nota');
+    const who = lead.name || lead.company || 'Lead';
+    const digits = app.phoneDigits(lead.phone);
+    const phone = digits.length >= 10 && digits.length <= 15 ? '+' + digits : '';
+    const contactAction = (kind, link) => '<a class="btn btn-sm" href="' + app.esc(link) + '"' +
+      (kind === 'WhatsApp' ? ' target="_blank" rel="noopener"' : '') +
+      ' data-action="queue-contact" data-id="' + app.esc(lead.id) + '" data-kind="' + kind + '">' + kind + '</a>';
+    const buttons = phone ? contactAction('Llamar', 'tel:' + phone) + (app.whatsappUrl(phone, '') ? contactAction('WhatsApp', app.whatsappUrl(phone, '')) : '') : '';
+    const navigation = '<div class="view-switch" aria-label="Seleccionar contacto"><button type="button" data-action="queue-step" data-delta="-1"' +
+      (app.callQueueIndex === 0 ? ' disabled' : '') + '>Anterior</button><button type="button" data-action="queue-step" data-delta="1"' +
+      (app.callQueueIndex === leads.length - 1 ? ' disabled' : '') + '>Siguiente</button></div>';
+    return app.card('Modo llamadas', '<div class="context-panel"><div class="context-panel-head"><div><h3>' + app.esc(who) + '</h3><p>' +
+      app.esc([lead.stage, lead.temperature, app.money(lead.value)].filter(Boolean).join(' · ')) + '</p></div>' +
+      navigation + '</div><p>' + (latest ? 'Último contacto el ' + app.esc(app.dateFmt(latest.date)) + ' · ' + app.esc(latest.kind) : 'Sin contactos registrados') +
+      '</p>' + (latest?.summary ? '<p>' + app.esc(latest.summary) + '</p>' : '') +
+      (lead.contactHours ? '<p>Horario preferido · ' + app.esc(lead.contactHours) + '</p>' : '') +
+      (lead.pinnedNote ? '<p><strong>Nota fijada</strong> · ' + app.esc(lead.pinnedNote) + '</p>' : '') +
+      '<div class="quick-actions">' + buttons + '<button type="button" class="btn btn-sm" data-action="detail" data-type="lead" data-id="' +
+      app.esc(lead.id) + '">Abrir ficha</button></div></div>', (app.callQueueIndex + 1) + ' de ' + leads.length);
+  }
+
+  function handleContactosAction(action, target) {
+    if (action === 'contact-snooze') {
+      const lead = app.data.leads.find(item => item.id === target.dataset.id);
+      if (!lead) return true;
+      const date = new Date(app.today + 'T12:00:00');
+      date.setDate(date.getDate() + 2);
+      const nextDate = app.dateKey(date);
+      if (app.commitChange(() => { lead.nextDate = nextDate; lead.updatedAt = app.nowIso(); })) {
+        app.render();
+        app.toast('Seguimiento movido al ' + app.dateFmt(nextDate) + '.', 'good');
+      }
+      return true;
+    }
+    if (action === 'queue-step') {
+      app.callQueueIndex += Number(target.dataset.delta);
+      app.render();
+      return true;
+    }
+    if (action === 'queue-contact') {
+      const type = target.dataset.type === 'client' ? 'client' : 'lead';
+      const lead = (type === 'client' ? app.data.clients : app.data.leads).find(item => item.id === target.dataset.id);
+      if (!lead) { event.preventDefault(); return true; }
+      const start = lead.contactFrom;
+      const end = lead.contactUntil;
+      const time = new Date().toTimeString().slice(0, 5);
+      const outside = start && end && (start < end ? time < start || time >= end : time >= end && time < start);
+      if (outside && !confirm('El horario preferido es de ' + start + ' a ' + end + '. ¿Contactar de todos modos?')) {
+        event.preventDefault();
+        return true;
+      }
+      const channel = target.dataset.kind === 'WhatsApp' ? 'WhatsApp' : 'Llamada';
+      const group = target.closest('[data-contact-group]');
+      const message = channel === 'WhatsApp' && group ? (app.$('[data-contact-message]', group)?.value || '').trim() : '';
+      if (channel === 'WhatsApp' && group) {
+        const url = app.whatsappUrl(lead.phone, message);
+        if (!url) { event.preventDefault(); return true; }
+        target.href = url;
+      }
+      app.openActivityForm(type, lead.id, null, message, channel);
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    handleContactosAction,
+    contactActions,
+    contactQueue,
+    cqArc,
+    cqDays,
+    cqHeat,
+    cqLastContact,
+    cqReason,
+    migrateInbox,
+    renderCallQueue,
+    renderContactQueue,
+    renderInbox,
+    saveInboxForm
+  };
+};

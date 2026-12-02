@@ -165,3 +165,26 @@ Las pruebas de regresión locales se ejecutan con `npm test`. `npm audit` compru
 ## Tecnologías
 
 PWA con HTML, CSS y JavaScript, almacenamiento local, service worker y sincronización opcional mediante Supabase. Android se empaqueta con WebView y la aplicación de escritorio con Electron.
+
+### Dónde editar cada parte
+
+Los archivos de `modules/` son la fuente que usan la web, Windows, Linux y Android. Android los copia a sus recursos al compilar. Cambia el archivo original en `modules/` y Gradle se encarga de la copia.
+
+| Archivo | Responsabilidad |
+| --- | --- |
+| `modules/presupuestos.js` | Editor, catálogo, materiales, márgenes y enlaces de propuestas. |
+| `modules/facturas.js` | Facturas, cobros, gastos e informes financieros. |
+| `modules/documentos-cliente.js` | Vista, impresión y PDF para clientes. |
+| `modules/agenda.js` | Mi día, tareas, visitas, calendario y recordatorios. |
+| `modules/clientes-obras.js` | Fichas relacionadas, conversión, edición compartida e historial. |
+| `modules/contactos.js` | Bandeja, cola de llamadas y mensajes. |
+| `modules/ubicaciones.js` | GPS, direcciones, mapas y estudio solar PVGIS. |
+| `modules/entregas.js` | Entrega de obra y actas de conformidad. |
+| `modules/documentos.js` | Fotos y PDF adjuntos, descarga y archivos de la copia. |
+| `modules/nube.js` | Autenticación, sincronización y conflictos. |
+| `modules/apariencia.js` | Identidad, logotipo y colores. |
+| `modules/asistente.js` | Asistente local y conexión con el equipo. |
+
+`app.js` reúne el arranque, la navegación, el estado compartido y los formularios comunes. Los módulos registran sus funciones y acciones al arrancar. Si se añade un módulo, regístralo en `index.html` y `sw.js` para incluirlo en el modo sin conexión. Los instaladores ya incluyen `modules/*.js`.
+
+Abre ramas cortas `fix/...`, `feat/...` o `refactor/...` desde `main`. Ejecuta `npm test` y `npm run test:browser` antes de integrar. Las pruebas de navegador requieren Chromium y `pdftotext` de Poppler. Puedes indicar un Chromium del sistema con `TEST_CHROMIUM_PATH`. Una etiqueta `vX.Y.Z` desde `main` publica los instaladores y actualiza las descargas de Creaciones.
