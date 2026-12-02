@@ -177,7 +177,7 @@ test('shows only sent quotes with a follow-up due in the dashboard', async (t) =
   await page.addInitScript(() => {
     localStorage.setItem('gestion_clientes_data_v1', JSON.stringify({
       version: 1,
-      leads: [], clients: [], works: [], tasks: [], invoices: [],
+      company: {}, leads: [], clients: [], works: [], tasks: [], invoices: [],
       quotes: [
         { id: 'sent', title: 'Propuesta enviada', status: 'Enviada', followUpDate: '2000-01-01' },
         { id: 'accepted', title: 'Propuesta aceptada', status: 'Aceptada', followUpDate: '2000-01-01' },
