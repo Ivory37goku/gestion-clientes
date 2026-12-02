@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gestion-clientes-api",
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-02",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gestion-clientes-pruebas",
+      "database_id": "0347ac50-5271-49d2-af0f-50850743b939",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ]
+}
