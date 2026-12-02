@@ -3,6 +3,37 @@
   "repository": "Ivory37goku/gestion-clientes",
   "releases": [
     {
+      "tag_name": "v1.0.57",
+      "published_at": "2026-12-02T20:14:28Z",
+      "body": "## Gestión Clientes 1.0.57\n\nEl código de Gestión Clientes se organiza en doce módulos. Presupuestos, facturación, agenda, clientes y obras, documentos y las demás áreas tienen archivos propios. Web, Android, Windows y Linux usan el mismo código fuente.\n\nLa publicación incluye pruebas de PDF con datos de proveedores ocultos, edición de fichas vinculadas, cierre de tareas y citas, y navegación sin conexión.\n\nPara Linux (Ubuntu, Debian y Mint de 64 bits), descarga el instalador `.deb`. En iPhone y iPad se puede añadir [la app web](https://ivory37goku.github.io/gestion-clientes/) a la pantalla de inicio desde Safari.\n\n[Ver cambios en el código](https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.56...v1.0.57)\n",
+      "assets": [
+        {
+          "name": "gestion-clientes-1.0.57-android.apk",
+          "state": "uploaded",
+          "size": 1659064,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.57/gestion-clientes-1.0.57-android.apk"
+        },
+        {
+          "name": "gestion-clientes-1.0.57-linux-amd64.deb",
+          "state": "uploaded",
+          "size": 103662256,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.57/gestion-clientes-1.0.57-linux-amd64.deb"
+        },
+        {
+          "name": "gestion-clientes-1.0.57-linux-x64.AppImage",
+          "state": "uploaded",
+          "size": 126228938,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.57/gestion-clientes-1.0.57-linux-x64.AppImage"
+        },
+        {
+          "name": "gestion-clientes-1.0.57-windows.exe",
+          "state": "uploaded",
+          "size": 121815507,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.57/gestion-clientes-1.0.57-windows.exe"
+        }
+      ]
+    },
+    {
       "tag_name": "v1.0.56",
       "published_at": "2026-12-02T19:56:43Z",
       "body": "## Gestión Clientes 1.0.56\n\n- **Clientes y obras.** Las ediciones vinculadas de lead, cliente y obra se propagan entre sus fichas. Puedes deshacer la última edición compartida y consultar los movimientos recientes desde el cliente.\n- **Mi día.** Consulta las tareas y citas completadas, vuelve a abrirlas o aplaza una tarea al día siguiente.\n- **Facturación.** Los borradores quedan fuera de los importes facturados y pendientes. Desde el borrador puedes abrir la emisión y completar sus datos.\n- **Presupuestos.** Cada partida admite una descripción específica para el PDF y el enlace del cliente, manteniendo las referencias y costes internos en la app.\n- **Datos y documentos.** La sincronización vincula los datos locales a su cuenta. Los adjuntos compatibles se guardan en almacenamiento privado y se incluyen en las copias JSON. Los enlaces de presupuesto se pueden revocar.\n- **Android.** Hacer foto solicita la cámara. Seleccionar archivo abre el selector de fotos y PDF. El APK de producción conserva el certificado de la publicación anterior.\n\nLinux usa el instalador `.deb` para Ubuntu, Debian y Mint (amd64). En iPhone y iPad se puede añadir [la app web](https://ivory37goku.github.io/gestion-clientes/) a la pantalla de inicio desde Safari.\n\n[Ver cambios en el código](https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.53...v1.0.56)\n",
