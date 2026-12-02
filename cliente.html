@@ -38,6 +38,18 @@
         <div class="summary-grid"><section class="card summary-card"><h2 id="total-label">Total</h2><p id="tax-included"></p><div class="grand-total" id="quote-total"></div><div class="tax-line" id="quote-tax-line"></div></section><section class="card summary-card"><h2 id="company-heading">Tu empresa</h2><p id="company-name"></p><p id="company-contact"></p></section></div>
         <section class="card section-card" id="items-section" hidden><div class="section-heading"><div><h2 id="items-heading">Desglose de la propuesta</h2><p id="items-subtitle"></p></div></div><div class="table-scroll"><table><thead><tr><th id="th-kind">Tipo</th><th id="th-detail">Descripción</th><th class="numeric" id="th-quantity">Cantidad</th><th id="th-unit">Unidad</th><th class="numeric" id="th-unit-price">Precio / unidad</th><th class="numeric" id="th-amount">Importe</th></tr></thead><tbody id="items-body"></tbody></table></div><div class="quote-totals"><div><span id="subtotal-label">Base imponible</span><strong id="quote-subtotal"></strong></div><div><span id="tax-label"></span><strong id="quote-tax"></strong></div><div class="total-row"><span id="grand-total-label">TOTAL</span><strong id="quote-grand-total"></strong></div></div></section>
         <section class="card section-card" id="conditions-section" hidden><div class="section-heading"><div><h2 id="conditions-heading">Alcance y condiciones</h2></div></div><div class="conditions" id="conditions"></div></section>
+        <section class="card section-card" id="customer-response" hidden>
+          <h2 id="response-heading"></h2>
+          <form id="customer-response-form">
+            <label for="response-comment" id="response-label"></label>
+            <textarea id="response-comment" maxlength="1000" rows="3"></textarea>
+            <div class="contact-actions">
+              <button type="submit" class="button primary" id="response-accept" value="accepted"></button>
+              <button type="submit" class="button" id="response-changes" value="changes"></button>
+            </div>
+          </form>
+          <p id="response-status" role="status"></p>
+        </section>
         <section class="card section-card" id="solar-section" hidden><div class="section-heading"><div><h2 id="solar-heading">Producción solar estimada</h2><p id="solar-subtitle"></p></div></div><div class="solar-stats"><div class="solar-stat"><span id="solar-annual-label"></span><strong><span id="solar-annual"></span> <small>kWh/año</small></strong></div><div class="solar-stat"><span id="solar-specific-label"></span><strong><span id="solar-specific"></span> <small>kWh/kWp</small></strong></div><div class="solar-stat"><span id="solar-power-label"></span><strong><span id="solar-power"></span> <small>kWp</small></strong></div></div><div class="solar-months" id="solar-months" role="img"></div><p class="solar-note" id="solar-note"></p></section>
         <section class="card contact-card"><div class="contact-copy"><h2 id="contact-heading">¿Quieres aceptar o preguntar algo?</h2><p id="contact-copy"></p></div><div class="contact-actions"><a class="button primary" id="email-button" href="#" hidden></a><a class="button" id="whatsapp-button" href="#" target="_blank" rel="noopener" hidden></a><button type="button" class="button" id="print-button">Imprimir / guardar PDF</button></div></section>
         <p class="source-note" id="source-note"></p>
@@ -71,16 +83,66 @@
         const bytes=Uint8Array.from(atob(raw),char=>char.charCodeAt(0));
         return JSON.parse(new TextDecoder().decode(bytes));
       }
+      const responseCopy = {
+        es: ['Responder a la propuesta', 'Comentario', 'Aceptar propuesta', 'Pedir cambios', 'Propuesta aceptada.', 'Solicitud de cambios enviada.', 'Indica qué cambios necesitas.', 'No se pudo enviar la respuesta. Vuelve a abrir el enlace para comprobar su estado.', '¿Confirmas que aceptas esta propuesta?'],
+        en: ['Respond to the proposal', 'Comment', 'Accept proposal', 'Request changes', 'Proposal accepted.', 'Change request sent.', 'Describe the changes you need.', 'The response could not be sent. Reopen the link to check its status.', 'Do you confirm that you accept this proposal?'],
+        de: ['Auf das Angebot antworten', 'Kommentar', 'Angebot annehmen', 'Änderungen anfragen', 'Angebot angenommen.', 'Änderungswunsch gesendet.', 'Beschreibe die gewünschten Änderungen.', 'Die Antwort konnte nicht gesendet werden. Öffne den Link erneut, um den Status zu prüfen.', 'Möchtest du dieses Angebot annehmen?']
+      };
+      let replyRequest;
+      let customerDecision;
+      let replyCopy = responseCopy.es;
+      function updateCustomerResponse(language) {
+        replyCopy = responseCopy[language] || responseCopy.es;
+        if (!replyRequest) return;
+        $('customer-response').hidden = false;
+        ['response-heading', 'response-label', 'response-accept', 'response-changes'].forEach((id, index) => text(id, replyCopy[index]));
+        $('customer-response-form').hidden = Boolean(customerDecision);
+        if (customerDecision) text('response-status', replyCopy[customerDecision === 'accepted' ? 4 : 5]);
+      }
+      $('customer-response-form').addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!replyRequest || customerDecision) return;
+        const decision = event.submitter?.value;
+        if (!['accepted', 'changes'].includes(decision)) return;
+        const comment = $('response-comment').value.trim();
+        if (decision === 'changes' && !comment) {
+          text('response-status', replyCopy[6]);
+          $('response-comment').focus();
+          return;
+        }
+        if (decision === 'accepted' && !window.confirm(replyCopy[8])) return;
+        const buttons = [$('response-accept'), $('response-changes')];
+        buttons.forEach(button => { button.disabled = true; });
+        try {
+          const result = await replyRequest(decision, comment);
+          if (!['accepted', 'changes'].includes(result.customerDecision)) throw new Error('invalid response');
+          customerDecision = result.customerDecision;
+          $('customer-response-form').hidden = true;
+          text('response-status', replyCopy[customerDecision === 'accepted' ? 4 : 5]);
+        } catch (_) {
+          text('response-status', replyCopy[7]);
+        } finally {
+          buttons.forEach(button => { button.disabled = false; });
+        }
+      });
       async function resolvePayload() {
         const params=new URLSearchParams(location.search);
         const token=params.get('share');
         if(!token) return decodePayload();
         const config=window.GESTION_CLIENTES_SUPABASE_CONFIG||{};
-        if(!config.url||!config.publishableKey) throw new Error('sharing unavailable');
-        const endpoint=String(config.url).replace(/\/$/,'')+'/functions/v1/quote-share?token='+encodeURIComponent(token);
-        const response=await fetch(endpoint,{method:'GET',headers:{apikey:config.publishableKey},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+        if(!config.quoteWorkerUrl) throw new Error('sharing unavailable');
+        const endpoint=config.quoteWorkerUrl;
+        const response=await fetch(endpoint+'?token='+encodeURIComponent(token),{method:'GET',headers:{},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
         const result=await response.json().catch(()=>({}));
         if(!response.ok||!result.payload) throw new Error('link unavailable');
+        if (result.responseEnabled === true) {
+          customerDecision = result.customerDecision;
+          replyRequest = async (decision, comment) => {
+            const response = await fetch(endpoint, {method:'POST', headers:{'content-type':'application/json'}, credentials:'omit', referrerPolicy:'no-referrer', body:JSON.stringify({action:'respond', token, decision, comment})});
+            if (!response.ok) throw new Error('response unavailable');
+            return response.json();
+          };
+        }
         const clean=new URL(location.href); clean.searchParams.delete('share');
         history.replaceState(null,'',clean.pathname+clean.search);
         return result.payload;
@@ -123,8 +185,8 @@
         text('error-title',t.errorTitle); text('error-message',t.errorMessage);
       }
       const initialLanguage=new URLSearchParams(location.search).get('lang')||(/^de/i.test(navigator.language)?'de':/^en/i.test(navigator.language)?'en':'es');
-      resolvePayload().then(payload=>{data=payload;if(!data||data.version!==1||!data.quote||!data.company)throw new Error('invalid');$('loading').hidden=true;$('proposal').hidden=false;render(initialLanguage);}).catch(()=>{$('loading').hidden=true;$('error').hidden=false;});
-      document.querySelectorAll('[data-language]').forEach(button=>button.addEventListener('click',()=>render(button.dataset.language)));
+      resolvePayload().then(payload=>{data=payload;if(!data||data.version!==1||!data.quote||!data.company)throw new Error('invalid');$('loading').hidden=true;$('proposal').hidden=false;render(initialLanguage);updateCustomerResponse(initialLanguage);}).catch(()=>{$('loading').hidden=true;$('error').hidden=false;});
+      document.querySelectorAll('[data-language]').forEach(button=>button.addEventListener('click',()=>{render(button.dataset.language);updateCustomerResponse(button.dataset.language);}));
       $('print-button').addEventListener('click',()=>window.print());
     })();
   </script>
