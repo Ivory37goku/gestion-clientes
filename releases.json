@@ -3,6 +3,37 @@
   "repository": "Ivory37goku/gestion-clientes",
   "releases": [
     {
+      "tag_name": "v1.0.58",
+      "published_at": "2026-12-02T23:30:05Z",
+      "body": "El APK principal conserva la firma del APK firmado con GitHub Actions.\n\n## What's Changed\n* Actualiza las descargas oficiales en el README by @Ivory37goku in https://github.com/Ivory37goku/gestion-clientes/pull/4\n* Muestra entregas atrasadas y próximos cobros en el resumen by @Ivory37goku in https://github.com/Ivory37goku/gestion-clientes/pull/5\n* Añade seguimiento de presupuestos enviados by @Ivory37goku in https://github.com/Ivory37goku/gestion-clientes/pull/6\n* Move shared quote links to Cloudflare D1 by @Ivory37goku in https://github.com/Ivory37goku/gestion-clientes/pull/7\n* Publicar Gestión Clientes 1.0.58 automáticamente by @Ivory37goku in https://github.com/Ivory37goku/gestion-clientes/pull/8\n* Alinear versión Android con 1.0.58 by @Ivory37goku in https://github.com/Ivory37goku/gestion-clientes/pull/9\n\n\n**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.57...v1.0.58",
+      "assets": [
+        {
+          "name": "gestion-clientes-1.0.58-android.apk",
+          "state": "uploaded",
+          "size": 1661260,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.58/gestion-clientes-1.0.58-android.apk"
+        },
+        {
+          "name": "gestion-clientes-1.0.58-linux-amd64.deb",
+          "state": "uploaded",
+          "size": 103665224,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.58/gestion-clientes-1.0.58-linux-amd64.deb"
+        },
+        {
+          "name": "gestion-clientes-1.0.58-linux-x64.AppImage",
+          "state": "uploaded",
+          "size": 126228897,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.58/gestion-clientes-1.0.58-linux-x64.AppImage"
+        },
+        {
+          "name": "gestion-clientes-1.0.58-windows.exe",
+          "state": "uploaded",
+          "size": 121816926,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.58/gestion-clientes-1.0.58-windows.exe"
+        }
+      ]
+    },
+    {
       "tag_name": "v1.0.57",
       "published_at": "2026-12-02T20:14:28Z",
       "body": "## Gestión Clientes 1.0.57\n\nEl código de Gestión Clientes se organiza en doce módulos. Presupuestos, facturación, agenda, clientes y obras, documentos y las demás áreas tienen archivos propios. Web, Android, Windows y Linux usan el mismo código fuente.\n\nLa publicación incluye pruebas de PDF con datos de proveedores ocultos, edición de fichas vinculadas, cierre de tareas y citas, y navegación sin conexión.\n\nPara Linux (Ubuntu, Debian y Mint de 64 bits), descarga el instalador `.deb`. En iPhone y iPad se puede añadir [la app web](https://ivory37goku.github.io/gestion-clientes/) a la pantalla de inicio desde Safari.\n\n[Ver cambios en el código](https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.56...v1.0.57)\n",
