@@ -68,7 +68,8 @@ test('first cloud link up preserves divergent records even without a saved basel
 
 test('financial totals separate net base, IGIC, cash received and recorded costs', () => {
   const metrics = Core.financialMetrics(
-    [{ amount: 1000, taxRate: 7, date: '2026-11-01' }],
+    [{ amount: 1000, taxRate: 7, date: '2026-11-01' },
+      { amount: 500, taxRate: 7, date: '2026-11-02', status: 'Borrador' }],
     [{ amount: 500 }],
     [{ amount: 100, date: '2026-11-04' }, { amount: 40, date: '2026-10-31' }],
     '2026-11'
@@ -76,6 +77,7 @@ test('financial totals separate net base, IGIC, cash received and recorded costs
   assert.equal(metrics.baseInvoiced, 1000);
   assert.equal(metrics.taxCharged, 70);
   assert.equal(metrics.totalInvoiced, 1070);
+  assert.equal(metrics.monthTotalInvoiced, 1070);
   assert.equal(metrics.collected, 500);
   assert.equal(metrics.recordedCosts, 140);
   assert.equal(metrics.monthRecordedCosts, 100);

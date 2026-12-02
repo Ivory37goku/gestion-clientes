@@ -3670,7 +3670,7 @@ notify pgrst, 'reload schema';`;
       wireQuoteDraft(quoteForm, old);
     }
     const first = $('#entity-form input, #entity-form select, #entity-form textarea');
-    if (first) setTimeout(() => first.focus(), 40);
+    if (first) first.focus({ preventScroll: true });
   }
 
   function readForm(form) {
