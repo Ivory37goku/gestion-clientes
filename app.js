@@ -327,13 +327,28 @@ notify pgrst, 'reload schema';`;
     try { return CORE.inspectBackup(JSON.parse(raw)).valid; } catch (_) { return false; }
   };
 
+  const bridgeKeys = new Set([KEY, KEY + '_owner', KEY + '_theme', KEY + '_reminders', KEY + '_reminders_shown', KEY + '_sync_base', KEY + '_replace_cloud_pending', KEY + '_cloud_at', 'gestion_clientes_inbox_v1']);
+
+  const isBridgeKey = key => bridgeKeys.has(key) || String(key).startsWith('gestion-clientes.quote-draft.');
+
+  function canUseCloudData(user) {
+    if (!user || !user.id) return false;
+    const owner = localStorage.getItem(KEY + '_owner');
+    if (owner) return owner === user.id;
+    localStorage.setItem(KEY + '_owner', user.id);
+    mirrorBridgeStorage();
+    return true;
+  }
+
+  const accountMismatch = 'Estos datos locales pertenecen a otra cuenta. Vuelve a entrar con la cuenta original o usa otro perfil para la nueva cuenta.';
+
   function restoreBridgeStorage() {
     const bridge = window.AndroidBridge || window.GestionClientesDesktopBridge;
     if (!bridge || typeof bridge.getLocalStorageSnapshot !== 'function') return;
     try {
       const snapshot = JSON.parse(bridge.getLocalStorageSnapshot() || '{}');
       Object.keys(snapshot).forEach(key => {
-        if (typeof snapshot[key] !== 'string') return;
+        if (!isBridgeKey(key) || typeof snapshot[key] !== 'string') return;
         const current = localStorage.getItem(key);
         if (current === null && key !== KEY) localStorage.setItem(key, snapshot[key]);
         if (key === KEY && (!current || !validStoredData(current)) && validStoredData(snapshot[key])) {
@@ -438,7 +453,7 @@ notify pgrst, 'reload schema';`;
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key) snapshot[key] = localStorage.getItem(key);
+        if (isBridgeKey(key)) snapshot[key] = localStorage.getItem(key);
       }
       const serialized = JSON.stringify(snapshot);
       if (window.AndroidBridge && typeof window.AndroidBridge.saveLocalStorage === 'function') window.AndroidBridge.saveLocalStorage(serialized);
@@ -730,7 +745,7 @@ notify pgrst, 'reload schema';`;
   function taxAmount(row) { return roundMoney(Math.max(0, num(row.amount)) * Math.max(0, num(row.taxRate)) / 100); }
   function total(row) { return roundMoney(Math.max(0, num(row.amount)) + taxAmount(row)); }
   function paidFor(invoice) { return data.payments.filter(p => p.invoiceId === invoice.id).reduce((s, p) => s + num(p.amount), 0); }
-  function outstanding(invoice) { return Math.max(0, total(invoice) - paidFor(invoice)); }
+  function outstanding(invoice) { return invoice.status === 'Borrador' ? 0 : Math.max(0, total(invoice) - paidFor(invoice)); }
   function statusClass(status) {
     const s = String(status || '').toLowerCase();
     if (/ganado|terminada|hecha|pagada|aceptada/.test(s)) return 'green';
@@ -756,6 +771,7 @@ notify pgrst, 'reload schema';`;
       if (item.status === 'Pausada') return 'Reanudar instalación';
       if (item.status === 'En curso') return 'Marcar instalación terminada';
     }
+    if (type === 'invoice' && item.status === 'Borrador') return 'Emitir factura';
     if (type === 'quote' && item.status === 'Borrador') return 'Marcar como enviado';
     if (type === 'quote' && item.status === 'Enviada') return 'Marcar como aceptado';
     if (type === 'lead' && item.nextDate && !['Ganado', 'Perdido'].includes(item.stage)) return 'Marcar seguimiento hecho';
@@ -1335,8 +1351,14 @@ notify pgrst, 'reload schema';`;
       .concat(events.map(e => ({ type: 'event', id: e.id, time: e.date + (e.time || '23:59'), when: e.time || 'Todo el día', title: e.title, detail: [e.kind, workName(e.workId) || selected(data.clients, e.clientId), e.island].filter(Boolean).join(' · '), status: e.kind || 'Cita', action: workflowButton('event', e) })))
       .concat(leads.map(l => ({ type: 'lead', id: l.id, time: l.nextDate, when: dateFmt(l.nextDate), title: l.name || l.company || 'Seguimiento comercial', detail: 'Seguimiento ' + (l.nextDate < day ? 'atrasado' : 'pendiente') + (l.company && l.name ? ' · ' + l.company : '') + (l.island ? ' · ' + l.island : ''), status: l.stage, action: workflowButton('lead', l) })))
       .sort((a, b) => String(a.time).localeCompare(String(b.time)));
-    const todayContent = items.length ? '<div class="list">' + items.map(x => row(x.title, x.detail, x.status, '<span class="row-date">' + esc(x.when) + '</span>' + (x.type === 'task' ? taskStatusButton(x.id, x.status) : x.action || ''), '', x.id, x.type)).join('') + '</div>' : '<div class="day-clear"><strong>Sin asuntos para esta fecha</strong><p>Elige otro día o programa una tarea, visita o seguimiento.</p>' + newBtn('task', 'Crear tarea') + '</div>';
+    const postpone = id => '<button type="button" class="btn btn-sm" data-action="postpone-task" data-id="' + esc(id) + '">Aplazar un día</button>';
+    const todayContent = items.length ? '<div class="list">' + items.map(x => row(x.title, x.detail, x.status, '<span class="row-date">' + esc(x.when) + '</span>' + (x.type === 'task' ? taskStatusButton(x.id, x.status) + postpone(x.id) : x.action || ''), '', x.id, x.type)).join('') + '</div>' : '<div class="day-clear"><strong>Sin asuntos para esta fecha</strong><p>Elige otro día o programa una tarea, visita o seguimiento.</p>' + newBtn('task', 'Crear tarea') + '</div>';
     const upcomingContent = upcoming.length ? '<div class="list">' + upcoming.map(t => row(t.title, workName(t.workId) || selected(data.clients, t.clientId) || 'Sin obra asignada', t.status, '<span class="row-date">' + esc(dateFmt(t.due)) + '</span>' + taskStatusButton(t.id, t.status), '', t.id, 'task')).join('') + '</div>' : '<div class="activity-empty"><strong>Sin tareas para los próximos siete días</strong><p>Cuando añadas fechas límite, las verás aquí.</p></div>';
+    const completed = [['task', data.tasks.filter(t => t.status === 'Hecha')], ['event', data.events.filter(e => e.status === 'Realizada')]]
+      .flatMap(([type, records]) => records.filter(record => (record.completedAt ? dateKey(new Date(record.completedAt)) : record.date || record.due) === day)
+        .map(record => row(record.title, type === 'event' ? 'Cita' : 'Tarea', record.status,
+          type === 'event' ? workflowButton(type, record) : taskStatusButton(record.id, record.status), '', record.id, type)));
+    const completedCard = completed.length ? card('Completadas', '<div class="list">' + completed.join('') + '</div>') : '';
     const dayTitle = new Date(day + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const dateControls = '<div class="day-date-controls"><button class="btn btn-sm" data-action="myday-shift" data-delta="-1" aria-label="Día anterior">←</button><button class="btn btn-sm" data-action="myday-today">Hoy</button><strong>' + esc(dayTitle) + '</strong><button class="btn btn-sm" data-action="myday-shift" data-delta="1" aria-label="Día siguiente">→</button></div>';
     const reminders = CORE.reminderItems(data, outstanding);
@@ -1350,7 +1372,7 @@ notify pgrst, 'reload schema';`;
     const deadlines = reminderRows ? card('Presupuestos, instalaciones y cobros', '<div class="list">' + reminderRows + '</div>', 'Pendientes y próximos siete días') : '';
     return header('ORGANIZACIÓN PERSONAL', 'Mi día', 'Consulta lo urgente, planifica la semana y cambia de fecha para preparar el trabajo.', newBtn('task', 'Nueva tarea')) + dateControls + renderReminderSettings() + deadlines + renderCallQueue(leads) +
       '<div class="kpis">' + kpi('Asuntos pendientes', items.length, tasks.filter(t => t.due < day).length + ' tareas vencidas a esta fecha', '◉') + kpi('Citas', events.length, 'para el día seleccionado', '◷') + kpi('Seguimientos', leads.length, 'oportunidades pendientes', '✳') + kpi('Tareas próximos 7 días', upcoming.length, 'desde la fecha elegida', '☷') + '</div>' +
-      '<div class="grid-2 day-grid">' + card('Pendientes · ' + dateFmt(day, { weekday: 'long', day: 'numeric', month: 'long' }), todayContent, items.length ? 'Ordenado por fecha y hora' : 'Sin pendientes') + card('Próximos siete días', upcomingContent, 'Planifica con margen', '<button class="text-link" data-view="agenda">Abrir agenda →</button>') + '</div>';
+      '<div class="grid-2 day-grid">' + card('Pendientes · ' + dateFmt(day, { weekday: 'long', day: 'numeric', month: 'long' }), todayContent, items.length ? 'Ordenado por fecha y hora' : 'Sin pendientes') + card('Próximos siete días', upcomingContent, 'Planifica con margen', '<button class="text-link" data-view="agenda">Abrir agenda →</button>') + '</div>' + completedCard;
   }
 
   function renderVisits() {
@@ -1482,8 +1504,8 @@ notify pgrst, 'reload schema';`;
     const monthExpenses = expenses.filter(x => (x.date || '').slice(0, 7) === month).reduce((s, x) => s + num(x.amount), 0);
     const invRows = invoices.length ? '<div class="list">' + invoices.map(i => {
       const balance = outstanding(i);
-      const status = balance <= 0 ? 'Pagada' : paidFor(i) > 0 ? 'Parcial' : (i.due && i.due < today ? 'Vencida' : i.status);
-      const actions = '<button class="tiny-btn" data-action="payment" data-id="' + esc(i.id) + '" title="Registrar cobro">＋ cobro</button><button class="tiny-btn" data-action="edit" data-type="invoice" data-id="' + esc(i.id) + '">Editar</button>';
+      const status = i.status === 'Borrador' ? 'Borrador' : balance <= 0 ? 'Pagada' : paidFor(i) > 0 ? 'Parcial' : (i.due && i.due < today ? 'Vencida' : i.status);
+      const actions = (balance > 0 ? '<button class="tiny-btn" data-action="payment" data-id="' + esc(i.id) + '" title="Registrar cobro">＋ cobro</button>' : '') + '<button class="tiny-btn" data-action="edit" data-type="invoice" data-id="' + esc(i.id) + '">Editar</button>';
       return '<div class="row-item"><div class="row-main" data-action="detail" data-type="invoice" data-id="' + esc(i.id) + '"><div class="row-title">' + esc(i.number || i.title || 'Factura') + badge(status) + '</div><div class="row-sub">' + esc(selected(data.clients, i.clientId) + (i.workId ? ' · ' + workName(i.workId) : '') + ' · vence ' + dateFmt(i.due)) + '</div></div><div class="row-end"><div><div class="row-amount">' + esc(money(total(i))) + '</div><div class="row-date">Pendiente ' + esc(money(balance)) + '</div></div><div class="row-actions">' + actions + '</div></div></div>';
     }).join('') + '</div>' : empty('Aún no hay facturas', 'Crea una factura para controlar vencimientos y pagos.', 'invoice', 'Nueva factura');
     const expRows = expenses.length ? '<div class="list">' + expenses.map(x => row(x.title, (x.category || 'Gasto') + ' · ' + dateFmt(x.date) + (x.workId ? ' · ' + workName(x.workId) : ''), x.paid ? 'Pagado' : 'Pendiente', amountEnd(x.amount, x.vendor || ''), '', x.id, 'expense')).join('') + '</div>' : empty('Sin gastos registrados', 'Registra costes para conocer el margen real de cada obra.', 'expense', 'Añadir gasto');
@@ -1816,7 +1838,7 @@ notify pgrst, 'reload schema';`;
       version: 1,
       company: { name: data.company.name || 'Nuestra empresa', phone: data.company.phone || '', email: data.company.email || '', brand: { appName: brand.appName, primaryColor: brand.primaryColor, secondaryColor: brand.secondaryColor, monogram: brand.monogram, iconShape: brand.iconShape } },
       clientName: client && (client.name || client.company) || '',
-      quote: { title: quote.title || 'Propuesta de trabajo', number: quote.number || '', date: quote.date || '', validUntil: quote.validUntil || '', taxName: quote.taxName || 'IGIC', taxRate: num(quote.taxRate), amount: num(quote.amount), total: total(quote), clientTerms: quote.clientTerms || '', items: (Array.isArray(quote.items) ? quote.items : []).map(line => ({ category: line.category || 'Otros', description: CORE.customerMaterialDescription(line.description) || line.category || 'Partida', quantity: num(line.quantity), unit: line.unit || 'ud', unitPrice: num(line.unitPrice), amount: quoteLineTotal(line) })) },
+      quote: { title: quote.title || 'Propuesta de trabajo', number: quote.number || '', date: quote.date || '', validUntil: quote.validUntil || '', taxName: quote.taxName || 'IGIC', taxRate: num(quote.taxRate), amount: num(quote.amount), total: total(quote), clientTerms: quote.clientTerms || '', items: (Array.isArray(quote.items) ? quote.items : []).map(line => ({ category: line.category || 'Otros', description: CORE.customerMaterialDescription(line.customerDescription || line.description) || line.category || 'Partida', quantity: num(line.quantity), unit: line.unit || 'ud', unitPrice: num(line.unitPrice), amount: quoteLineTotal(line) })) },
       solar: study ? { annualKwh: num(study.annualKwh), specificYield: num(study.specificYield), annualIrradiation: num(study.annualIrradiation), peakPower: num(study.config && study.config.peakPower), monthly: (study.monthly || []).map(row => ({ month: num(row.month), energyKwh: num(row.energyKwh) })) } : null
     };
   }
@@ -1947,6 +1969,7 @@ notify pgrst, 'reload schema';`;
     const quote = root && data.quotes.find(row => row.id === root.dataset.quoteId);
     if (!quote) return;
     if (!supa || !cloudUser) return toast('Inicia sesión en la sincronización privada para crear un enlace revocable.', 'bad');
+    if (!canUseCloudData(cloudUser)) return toast(accountMismatch, 'bad');
     const button = $('[data-action="create-quote-link"]', root);
     if (button) { button.disabled = true; button.textContent = 'Creando enlace…'; }
     try {
@@ -1977,6 +2000,7 @@ notify pgrst, 'reload schema';`;
 
   async function revokeQuoteShare(quoteId, shareId) {
     if (!supa || !cloudUser) return toast('Inicia sesión para revocar este enlace.', 'bad');
+    if (!canUseCloudData(cloudUser)) return toast(accountMismatch, 'bad');
     const quote = data.quotes.find(row => row.id === quoteId);
     const share = quote && (quote.secureShares || []).find(row => row.id === shareId);
     if (!share || !confirm('El enlace dejará de mostrar el presupuesto. ¿Revocarlo ahora?')) return;
@@ -2430,6 +2454,7 @@ notify pgrst, 'reload schema';`;
     if (type === 'work') { subtitle = item.address || selected(data.clients, item.clientId); amount = money(item.budget); }
     else if (type === 'quote' || type === 'invoice') { subtitle = dateFmt(item.date); amount = money(total(item)); }
     else if (type === 'task') { subtitle = item.due ? 'Vence ' + dateFmt(item.due) : 'Sin fecha límite'; }
+    else if (type === 'payment') { subtitle = 'Cobro · ' + dateFmt(item.date); amount = money(item.amount); }
     else if (type === 'expense') { subtitle = item.vendor || item.category || 'Gasto de obra'; amount = money(item.amount); }
     else if (type === 'document') { subtitle = item.kind || 'Documento'; }
     else if (type === 'event') { subtitle = dateFmt(item.date) + (item.time ? ' · ' + item.time : ''); }
@@ -2443,12 +2468,24 @@ notify pgrst, 'reload schema';`;
 
   function renderRelationships(type, item, id) {
     let groups = '';
+    let history = '';
     if (type === 'client') {
       const works = data.works.filter(x => x.clientId === id);
       const workIds = new Set(works.map(x => x.id));
-      const tasks = data.tasks.filter(x => x.clientId === id || workIds.has(x.workId));
-      groups = relationshipGroup('Obras', 'work', works) + relationshipGroup('Presupuestos', 'quote', data.quotes.filter(x => x.clientId === id)) + relationshipGroup('Facturas', 'invoice', data.invoices.filter(x => x.clientId === id)) + relationshipGroup('Tareas', 'task', tasks) + relationshipGroup('Documentos', 'document', data.documents.filter(x => x.clientId === id || workIds.has(x.workId)));
-      groups += relationshipGroup('Citas', 'event', data.events.filter(x => x.clientId === id || workIds.has(x.workId)));
+      const related = record => record.clientId === id || workIds.has(record.workId);
+      const invoices = data.invoices.filter(related);
+      const invoiceIds = new Set(invoices.map(invoice => invoice.id));
+      const sections = [
+        ['Obras', 'work', works], ['Presupuestos', 'quote', data.quotes.filter(related)],
+        ['Facturas', 'invoice', invoices], ['Cobros', 'payment', data.payments.filter(payment => invoiceIds.has(payment.invoiceId))],
+        ['Tareas', 'task', data.tasks.filter(related)], ['Documentos', 'document', data.documents.filter(related)],
+        ['Citas', 'event', data.events.filter(related)]
+      ];
+      groups = sections.map(([label, kind, records]) => relationshipGroup(label, kind, records)).join('');
+      const recent = sections.flatMap(([, kind, records]) => records.map(record => ({ kind, record, date: record.date || record.createdAt || record.due || '' })))
+        .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+      if (recent.length) history = '<section class="relationship-group"><div class="relationship-group-title"><h4>Movimientos recientes</h4></div><div class="relationship-list">' +
+        recent.map(({ kind, record }) => relatedRecord(kind, record)).join('') + '</div></section>';
       if (item.sourceLeadId) {
         const source = data.leads.find(x => x.id === item.sourceLeadId);
         if (source) groups = '<div class="source-lead-note">Convertido desde el lead <button type="button" data-action="detail" data-type="lead" data-id="' + esc(source.id) + '">' + esc(source.name || source.company || 'Abrir oportunidad') + ' ↗</button></div>' + groups;
@@ -2456,7 +2493,7 @@ notify pgrst, 'reload schema';`;
     } else if (type === 'work') {
       groups = relationshipGroup('Tareas', 'task', data.tasks.filter(x => x.workId === id)) + relationshipGroup('Presupuestos', 'quote', data.quotes.filter(x => x.workId === id)) + relationshipGroup('Facturas', 'invoice', data.invoices.filter(x => x.workId === id)) + relationshipGroup('Gastos', 'expense', data.expenses.filter(x => x.workId === id)) + relationshipGroup('Documentos', 'document', data.documents.filter(x => x.workId === id)) + relationshipGroup('Citas', 'event', data.events.filter(x => x.workId === id));
     }
-    return groups ? '<div class="relationships"><div class="relationships-heading"><div><p class="eyebrow">HISTORIAL RELACIONADO</p><h3>' + (type === 'client' ? 'Actividad del cliente' : 'Actividad de la obra') + '</h3></div></div><div class="relationship-grid">' + groups + '</div></div>' : '';
+    return groups ? '<div class="relationships"><div class="relationships-heading"><div><p class="eyebrow">HISTORIAL RELACIONADO</p><h3>' + (type === 'client' ? 'Actividad del cliente' : 'Actividad de la obra') + '</h3></div></div>' + history + '<div class="relationship-grid">' + groups + '</div></div>' : '';
   }
 
   function activityContext(type, item) {
@@ -2858,7 +2895,7 @@ notify pgrst, 'reload schema';`;
     if (!bridge?.assistantAsk || !task) return;
     const item = data[TYPE_COLLECTION[type]]?.find(record => record.id === id);
     const attachment = type === 'document' && item?.attachment;
-    const image = /^image\/(jpeg|png|webp)$/.test(attachment?.type) ? attachment.content : '';
+    const image = /^image\/(jpeg|png|webp)$/.test(attachment?.type) ? await attachmentContent(attachment).catch(() => '') : '';
     const context = JSON.stringify(assistantContext(type, item));
     const mount = $('#modal-root');
     mount.innerHTML = '<div class="modal-backdrop"><section class="modal assistant-modal" role="dialog" aria-modal="true" aria-labelledby="assistant-title">' +
@@ -3027,9 +3064,17 @@ notify pgrst, 'reload schema';`;
       : renderRelationships(type, item, id);
     const imagePreview = type === 'document' && /^image\/(jpeg|png|webp)$/.test(item.attachment?.type)
       ? '<img class="document-preview" alt="' + esc(item.attachment.name) + '" src="' + esc(attachmentImageUrl(item.attachment)) + '">' : '';
+    const undoButton = undoSharedEdit.some(({ key, before }) => key === TYPE_COLLECTION[type] && before.id === id)
+      ? '<button type="button" class="btn btn-sm" data-action="undo-shared-edit">Deshacer cambio compartido</button>' : '';
     const documentHeader = ['quote', 'invoice'].includes(type) ? documentBrandMarkup(type, item) : '';
-    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + contactBar + pinnedNote + temperatures + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + quoteInternal + imagePreview + relationships + '</div><div class="modal-foot"><div>' + workflowButton(type, item) + extraActions + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
+    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="modal-head"><h2 id="detail-title">' + esc(title) + '</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">' + documentHeader + contactBar + pinnedNote + temperatures + processPanel + deliveryPanel(type, item) + solarPanel + activityPanel + locationPanel + '<div class="list">' + facts.join('') + '</div>' + breakdown + materialsMarkup + internalProfit + quoteInternal + imagePreview + relationships + '</div><div class="modal-foot"><div>' + workflowButton(type, item) + extraActions + undoButton + assistantButton(type, id) + '</div><div><button type="button" class="btn btn-danger btn-sm" data-action="delete" data-type="' + type + '" data-id="' + esc(id) + '">Eliminar</button><button type="button" class="btn btn-primary btn-sm" data-action="edit" data-type="' + type + '" data-id="' + esc(id) + '">Editar</button></div></div></section></div>';
     $('#modal-root').innerHTML = modal;
+    if (imagePreview && !item.attachment.content) {
+      const preview = $('.document-preview', $('#modal-root'));
+      attachmentContent(item.attachment).then(content => {
+        if (preview.isConnected) preview.src = attachmentImageUrl({ ...item.attachment, content });
+      }).catch(() => {});
+    }
     if (internalProfit) updateQuoteProfitSummary($('.quote-profit-summary', $('#modal-root')), quoteProfitStats(item.items, item.amount));
   }
 
@@ -3237,6 +3282,7 @@ notify pgrst, 'reload schema';`;
     return '<article class="quote-line-card" data-quote-line-row><div class="quote-line-grid">' +
       '<div class="field"><label for="' + lineId + '-category">Tipo de partida</label><select id="' + lineId + '-category" data-quote-field="category">' + categories.map(x => '<option' + (x === category ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></div>' +
       '<div class="field quote-description"><label for="' + lineId + '-description">Descripción</label><input id="' + lineId + '-description" data-quote-field="description" type="text" value="' + esc(item.description || '') + '" placeholder="Ej.: Instalación, desplazamiento a obra, cemento"></div>' +
+      '<div class="field quote-description"><label for="' + lineId + '-customer-description">Descripción visible para el cliente</label><input id="' + lineId + '-customer-description" data-quote-field="customerDescription" type="text" value="' + esc(item.customerDescription || '') + '" placeholder="Opcional · texto para el PDF y el enlace"></div>' +
       '<div class="field"><label for="' + lineId + '-quantity">Cantidad</label><input id="' + lineId + '-quantity" data-quote-field="quantity" type="number" min="0.01" step="0.01" value="' + esc(item.quantity == null ? '' : item.quantity) + '" placeholder="0"></div>' +
       '<div class="field"><label for="' + lineId + '-unit">Unidad</label><input id="' + lineId + '-unit" data-quote-field="unit" type="text" data-auto-unit="' + autoUnit + '" value="' + esc(unit) + '" placeholder="horas, km, ud"></div>' +
       '<div class="field"><label for="' + lineId + '-price">Precio de venta / unidad (€)</label><input id="' + lineId + '-price" data-quote-field="unitPrice" type="text" inputmode="decimal" autocomplete="off" value="' + esc(item.unitPrice == null ? '' : item.unitPrice) + '" placeholder="0,00"></div>' +
@@ -3395,7 +3441,7 @@ notify pgrst, 'reload schema';`;
     const suggestedQuantity = item.quantityRule ? suggestedCatalogQuantity(item, form) : saved && saved.defaultQuantity || item.defaultQuantity || 1;
     const unitCost = currentSupplierCost != null ? currentSupplierCost : saved && saved.unitCost != null ? saved.unitCost : configuredLaborCost != null ? configuredLaborCost : quoteUnitCost(item);
     const unitCostSource = currentSupplierCost != null ? quoteUnitCostSource(item) : saved && saved.unitCostSource || (configuredLaborCost != null ? 'Coste horario real configurado por la empresa' : quoteUnitCostSource(item) || (costOnly ? source.label || 'Coste directo de referencia' : ''));
-    return { category: item.category || 'Otros', description: item.description, quantity: quantity == null ? suggestedQuantity : quantity, unit: item.unit || 'ud', unitPrice: costOnly ? '' : catalogEffectivePrice(item), unitCost, unitCostSource, coelcaReference: item.reference || '', priceReference: saved ? 'Mi tarifa guardada' : source.label || '', priceReferenceUrl: source.url || '', priceRange: saved ? '' : item.range || '', priceReferenceNote: costOnly ? (item.sourceNote || 'Coste directo de referencia.') + ' Indica el precio de venta que cobrarás al cliente.' : saved ? 'Se ha aplicado tu precio de venta guardado; el coste se conserva para calcular el margen.' : item.sourceNote || '' };
+    return { category: item.category || 'Otros', description: item.description, customerDescription: saved?.customerDescription || item.customerDescription || '', quantity: quantity == null ? suggestedQuantity : quantity, unit: item.unit || 'ud', unitPrice: costOnly ? '' : catalogEffectivePrice(item), unitCost, unitCostSource, coelcaReference: item.reference || '', priceReference: saved ? 'Mi tarifa guardada' : source.label || '', priceReferenceUrl: source.url || '', priceRange: saved ? '' : item.range || '', priceReferenceNote: costOnly ? (item.sourceNote || 'Coste directo de referencia.') + ' Indica el precio de venta que cobrarás al cliente.' : saved ? 'Se ha aplicado tu precio de venta guardado; el coste se conserva para calcular el margen.' : item.sourceNote || '' };
   }
   function addCatalogQuoteLine(form, catalogId) {
     if (!form) return;
@@ -3449,7 +3495,7 @@ notify pgrst, 'reload schema';`;
     if (!description || !unit || !priceRaw || num(priceRaw) < 0) return toast('Completa descripción, unidad y precio antes de guardar esta partida.', 'bad');
     const saved = (data.company.quoteCatalog || []).slice();
     const existing = saved.find(item => normalizeSearchText(item.description) === normalizeSearchText(description) && normalizeSearchText(item.unit) === normalizeSearchText(unit));
-    const catalogItem = { id: existing && existing.id || 'personal-' + uid(), group: 'personal', personal: true, category, description, unit, unitPrice: num(priceRaw), unitCost: costRaw === '' ? null : num(costRaw), unitCostSource: ($('[data-quote-field="unitCostSource"]', row) || {}).value || '', defaultQuantity: quantity, source: 'custom', sourceNote: 'Tarifa guardada por la empresa. Puedes editar el precio de venta y el coste de compra en cada presupuesto.' };
+    const catalogItem = { id: existing && existing.id || 'personal-' + uid(), group: 'personal', personal: true, category, description, customerDescription: $('[data-quote-field="customerDescription"]', row).value.trim(), unit, unitPrice: num(priceRaw), unitCost: costRaw === '' ? null : num(costRaw), unitCostSource: ($('[data-quote-field="unitCostSource"]', row) || {}).value || '', defaultQuantity: quantity, source: 'custom', sourceNote: 'Tarifa guardada por la empresa. Puedes editar el precio de venta y el coste de compra en cada presupuesto.' };
     if (!commitChange(() => {
       const current = data.company.quoteCatalog || [];
       const index = current.findIndex(item => item.id === catalogItem.id);
@@ -3477,6 +3523,7 @@ notify pgrst, 'reload schema';`;
     $$('.quote-line-card', form).forEach(row => {
       const category = $('[data-quote-field="category"]', row).value;
       const description = $('[data-quote-field="description"]', row).value.trim();
+      const customerDescription = $('[data-quote-field="customerDescription"]', row).value.trim();
       const quantityRaw = $('[data-quote-field="quantity"]', row).value.trim();
       const unit = $('[data-quote-field="unit"]', row).value.trim();
       const priceRaw = $('[data-quote-field="unitPrice"]', row).value.trim();
@@ -3486,7 +3533,7 @@ notify pgrst, 'reload schema';`;
       const unitPrice = parsedNumber(priceRaw);
       const unitCost = costRaw === '' ? null : parsedNumber(costRaw);
       if (!description || !quantityRaw || !unit || !priceRaw || quantity <= 0 || unitPrice == null || unitPrice < 0 || (costRaw !== '' && (unitCost == null || unitCost < 0))) { incomplete = true; return; }
-      items.push({ category, description, quantity, unit, unitPrice, unitCost, unitCostSource: ($('[data-quote-field="unitCostSource"]', row) || {}).value || '', coelcaReference: ($('[data-quote-field="coelcaReference"]', row) || {}).value || '', priceReference: ($('[data-quote-field="priceReference"]', row) || {}).value || '', priceReferenceUrl: ($('[data-quote-field="priceReferenceUrl"]', row) || {}).value || '', priceRange: ($('[data-quote-field="priceRange"]', row) || {}).value || '', priceReferenceNote: ($('[data-quote-field="priceReferenceNote"]', row) || {}).value || '' });
+      items.push({ category, description, customerDescription, quantity, unit, unitPrice, unitCost, unitCostSource: ($('[data-quote-field="unitCostSource"]', row) || {}).value || '', coelcaReference: ($('[data-quote-field="coelcaReference"]', row) || {}).value || '', priceReference: ($('[data-quote-field="priceReference"]', row) || {}).value || '', priceReferenceUrl: ($('[data-quote-field="priceReferenceUrl"]', row) || {}).value || '', priceRange: ($('[data-quote-field="priceRange"]', row) || {}).value || '', priceReferenceNote: ($('[data-quote-field="priceReferenceNote"]', row) || {}).value || '' });
     });
     if (incomplete) return { error: 'Revisa cada partida: usa importes válidos (por ejemplo, 1.234,50), una cantidad mayor que cero y completa descripción, unidad y precio de venta.' };
     if (!items.length) return { error: 'Añade al menos una partida detallada al presupuesto.' };
@@ -3587,6 +3634,10 @@ notify pgrst, 'reload schema';`;
     }
     if (type === 'document') {
       const inputs = [$('#document-file'), $('#document-camera')];
+      const bridge = window.AndroidBridge;
+      if (typeof bridge?.requestCameraCapture === 'function') {
+        for (const input of inputs) input.addEventListener('click', () => bridge.requestCameraCapture(input.id === 'document-camera'));
+      }
       for (const input of inputs) input.addEventListener('change', () => {
         const file = input.files[0];
         if (!file) return;
@@ -3924,11 +3975,63 @@ notify pgrst, 'reload schema';`;
     return /^[a-zA-Z0-9+/]+={0,2}$/.test(attachment.content || '') ? 'data:' + attachment.type + ';base64,' + attachment.content : '';
   }
 
+  const DOCUMENT_BUCKET = 'gestion-clientes-documentos';
+
+  async function attachmentContent(attachment) {
+    if (attachment.content) return attachment.content;
+    if (!attachment.path || !supa || !cloudUser || !canUseCloudData(cloudUser)
+      || !attachment.path.startsWith(cloudUser.id + '/')) throw new Error('El adjunto necesita la conexión de su cuenta original.');
+    const user = cloudUser;
+    const result = await supa.storage.from(DOCUMENT_BUCKET).download(attachment.path);
+    if (cloudUser !== user) throw new Error(accountMismatch);
+    if (result.error) throw result.error;
+    return toBase64Utf8(new Uint8Array(await result.data.arrayBuffer()));
+  }
+
+  async function prepareCloudAttachments(payload, user) {
+    for (const document of payload.documents) {
+      const file = document.attachment;
+      if (!file?.content || cloudUser !== user) continue;
+      if (!file.path && crypto.subtle) {
+        try {
+          const bytes = Uint8Array.from(atob(file.content), character => character.charCodeAt(0));
+          const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+          const hash = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+          const kind = file.type.split('/').pop();
+          const path = user.id + '/' + hash + '.' + kind;
+          if (cloudUser !== user) return;
+          const result = await supa.storage.from(DOCUMENT_BUCKET).upload(path, bytes, { contentType: file.type, upsert: true });
+          if (result.error) throw result.error;
+          const current = data.documents.find(row => row.id === document.id)?.attachment;
+          if (current?.content === file.content && current.type === file.type) current.path = path;
+          file.path = path;
+        } catch (error) {
+          console.warn('Se conserva el adjunto en la copia de datos.', error);
+        }
+      }
+      if (file.path?.startsWith(user.id + '/')) delete file.content;
+    }
+  }
+
+  async function portableBackupData() {
+    const snapshot = clone(data);
+    for (const document of snapshot.documents) {
+      if (!document.attachment) continue;
+      try {
+        document.attachment.content = await attachmentContent(document.attachment);
+        delete document.attachment.path;
+      } catch (_) {
+        throw new Error('Abre la nube de tu cuenta para incluir el adjunto «' + document.attachment.name + '» en la copia.');
+      }
+    }
+    return snapshot;
+  }
+
   async function downloadAttachment(attachment) {
     try {
       if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(attachment.type)) throw new Error('Formato no compatible');
       const name = String(attachment.name).replace(/[\\/:*?"<>|\u0000-\u001F]/g, '_');
-      const bytes = Uint8Array.from(atob(attachment.content), char => char.charCodeAt(0));
+      const bytes = Uint8Array.from(atob(await attachmentContent(attachment)), char => char.charCodeAt(0));
       if (!(await download(name, bytes, attachment.type))) toast('No se guardó el archivo.', 'bad');
     } catch (_) { toast('No se pudo abrir el archivo adjunto.', 'bad'); }
   }
@@ -3960,6 +4063,26 @@ notify pgrst, 'reload schema';`;
     } finally { submit.disabled = false; }
   }
 
+  let undoSharedEdit = [];
+  function revertSharedEdit() {
+    const changes = undoSharedEdit;
+    if (!changes.length) return;
+    if (changes.some(({ key, before, hash }) => {
+      const current = data[key].find(record => record.id === before.id);
+      return !current || CORE.fingerprint(current) !== hash;
+    })) return toast('Alguno de los registros volvió a cambiar. Ya no se puede deshacer esta edición conjunta.', 'bad');
+    if (!confirm('¿Volver a los valores anteriores en los registros vinculados?')) return;
+    const time = nowIso();
+    if (!commitChange(() => changes.forEach(({ key, before }) => {
+      const index = data[key].findIndex(record => record.id === before.id);
+      data[key][index] = { ...before, updatedAt: time };
+    }))) return;
+    undoSharedEdit = [];
+    $('#modal-root').innerHTML = '';
+    render();
+    toast('Cambios vinculados deshechos.', 'good');
+  }
+
   function saveEntity(form, documentValues) {
     const type = form.dataset.type;
     const collection = TYPE_COLLECTION[type];
@@ -3969,7 +4092,7 @@ notify pgrst, 'reload schema';`;
       const invoice = data.invoices.find(x => x.id === values.invoiceId);
       const existingPayment = form.dataset.id ? data.payments.find(payment => payment.id === form.dataset.id) : null;
       const previousAmountOnInvoice = existingPayment && existingPayment.invoiceId === values.invoiceId ? num(existingPayment.amount) : 0;
-      if (!invoice || values.amount <= 0 || values.amount > outstanding(invoice) + previousAmountOnInvoice + 0.005) {
+      if (!invoice || invoice.status === 'Borrador' || values.amount <= 0 || values.amount > outstanding(invoice) + previousAmountOnInvoice + 0.005) {
         toast('Indica un cobro mayor que cero y no superior al saldo pendiente.', 'bad');
         return;
       }
@@ -4029,6 +4152,8 @@ notify pgrst, 'reload schema';`;
         Object.assign(values, locationValues(client));
       }
     }
+    const sharedCollections = ['lead', 'client', 'work'].includes(type) ? ['leads', 'clients', 'works', 'tasks', 'events', 'quotes', 'invoices', 'documents', 'expenses'] : [];
+    const beforeSharedEdit = sharedCollections.length ? Object.fromEntries(sharedCollections.map(key => [key, clone(data[key])])) : null;
     let linkedDataUpdated = false;
     if (!commitChange(() => {
       if (id) {
@@ -4063,6 +4188,13 @@ notify pgrst, 'reload schema';`;
     if (type === 'team') settingsTab = 'equipo';
     setView(form.dataset.returnToWork ? 'works' : destination);
     renderDetail(form.dataset.returnToWork ? 'work' : type, form.dataset.returnToWork || savedId);
+    if (linkedDataUpdated && beforeSharedEdit) {
+      undoSharedEdit = sharedCollections.flatMap(key => beforeSharedEdit[key].flatMap(before => {
+        const after = data[key].find(record => record.id === before.id);
+        return after?.updatedAt === time && CORE.fingerprint(before) !== CORE.fingerprint(after) ? [{ key, before, hash: CORE.fingerprint(after) }] : [];
+      }));
+      if (undoSharedEdit.length) renderDetail(form.dataset.returnToWork ? 'work' : type, form.dataset.returnToWork || savedId);
+    }
     toast((id ? 'Cambios guardados' : 'Registro creado') + ' correctamente.' + (linkedDataUpdated ? ' Los datos relacionados también se actualizaron.' : ''), 'good');
   }
 
@@ -4146,10 +4278,17 @@ notify pgrst, 'reload schema';`;
     const record = collection && data[collection].find(item => item.id === id);
     if (!record || step !== nextWorkflowAction(type, record)) return;
     if (type === 'quote' && record.status === 'Borrador' && !confirmQuoteReview(record)) return;
+    if (type === 'invoice') {
+      openForm('invoice', id, { status: 'Emitida', date: today });
+      return;
+    }
     const keepDetail = Boolean(target.closest('#modal-root'));
     const time = nowIso();
     if (!commitChange(() => {
-      if (type === 'event') record.status = isEventOpen(record) ? 'Realizada' : 'Pendiente';
+      if (type === 'event') {
+        record.status = isEventOpen(record) ? 'Realizada' : 'Pendiente';
+        record.completedAt = record.status === 'Realizada' ? time : '';
+      }
       if (type === 'work') {
         record.status = record.status === 'En curso' ? 'Terminada' : 'En curso';
         if (record.status === 'Terminada') record.progress = 100;
@@ -4278,6 +4417,7 @@ notify pgrst, 'reload schema';`;
   function openPayment(invoiceId) {
     const invoice = data.invoices.find(x => x.id === invoiceId);
     if (!invoice) return;
+    if (invoice.status === 'Borrador') return toast('Emite la factura antes de registrar un cobro.', 'bad');
     if (outstanding(invoice) <= 0) return toast('Esta factura ya está completamente cobrada.', 'good');
     openForm('payment', '', { invoiceId, amount: outstanding(invoice), date: today });
   }
@@ -4379,6 +4519,7 @@ notify pgrst, 'reload schema';`;
     const previousConflictCount = (data._meta.syncConflicts || []).length;
     try {
       const user = cloudUser;
+      if (!canUseCloudData(user)) throw new Error(accountMismatch);
       const result = await readCloudRow(user.id);
       if (cloudUser !== user) return;
       let remote = result.data && result.data.payload ? normalize(result.data.payload) : null;
@@ -4395,6 +4536,8 @@ notify pgrst, 'reload schema';`;
         data = mergeData(data, remote);
       }
       const payload = clone(data);
+      await prepareCloudAttachments(payload, user);
+      if (cloudUser !== user) return;
       const previousRemoteTime = result.data && Date.parse(result.data.updated_at);
       const remoteUpdatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousRemoteTime) ? previousRemoteTime + 1 : 0)).toISOString();
       let saveResult;
@@ -4514,6 +4657,8 @@ notify pgrst, 'reload schema';`;
       const fd = new FormData(form);
       const email = String(fd.get('email') || '').trim();
       const password = String(fd.get('password') || '');
+      const passwordInput = form.elements.namedItem('password');
+      if (passwordInput) passwordInput.value = '';
       cloudEmailDraft = email;
       const result = mode === 'signup'
         ? await supa.auth.signUp({ email, password })
@@ -4544,7 +4689,10 @@ notify pgrst, 'reload schema';`;
     } catch (err) { cloudProblem = cloudErrorMessage(err); render(); toast(cloudProblem, 'bad'); }
   }
   async function cloudLogout() {
-    if (supa) await supa.auth.signOut();
+    if (supa) {
+      const result = await supa.auth.signOut({ scope: 'local' });
+      if (result.error) return toast(cloudErrorMessage(result.error), 'bad');
+    }
     cloudUser = null; cloudProblem = ''; updateCloudPill(); render(); toast('Sesión cerrada. Tus datos locales siguen disponibles.');
   }
 
@@ -4583,7 +4731,9 @@ notify pgrst, 'reload schema';`;
     return Promise.resolve(true);
   }
   async function backup() {
-    const payload = { app: 'Gestión Clientes', exportedAt: nowIso(), data };
+    const snapshot = await portableBackupData().catch(error => { toast(error.message, 'bad'); return null; });
+    if (!snapshot) return;
+    const payload = { app: 'Gestión Clientes', exportedAt: nowIso(), data: snapshot };
     const saved = await download('gestion-clientes-copia-' + today + '.json', JSON.stringify(payload, null, 2), 'application/json');
     toast(saved ? 'Copia de seguridad guardada.' : 'No se guardó la copia de seguridad.', saved ? 'good' : 'bad');
   }
@@ -4595,9 +4745,10 @@ notify pgrst, 'reload schema';`;
       if (!inspected.valid) throw new Error(inspected.error);
       const recordCount = Object.values(inspected.counts).reduce((sum, count) => sum + count, 0);
       const countSummary = Object.entries(inspected.counts).filter(([, count]) => count).map(([name, count]) => count + ' ' + name).join(', ') || 'ningún registro';
+      if (cloudUser && !canUseCloudData(cloudUser)) return toast(accountMismatch, 'bad');
       const cloudText = cloudUser ? ' La nube conectada también se reemplazará con esta copia y se sincronizará en tus otros dispositivos.' : '';
       if (!confirm('La copia contiene ' + recordCount + ' registros (' + countSummary + '). Se sustituirán los datos locales.' + cloudText + '\n\nAntes descargaré una copia de seguridad del estado actual. ¿Continuar?')) return;
-      const safety = { app: 'Gestión Clientes', exportedAt: nowIso(), reason: 'Antes de restaurar ' + (file.name || ''), data };
+      const safety = { app: 'Gestión Clientes', exportedAt: nowIso(), reason: 'Antes de restaurar ' + (file.name || ''), data: await portableBackupData() };
       const safetySaved = await download('gestion-clientes-antes-de-restaurar-' + today + '.json', JSON.stringify(safety, null, 2), 'application/json');
       if (!safetySaved) return toast('No se sustituyeron los datos porque no se guardó la copia de seguridad previa.', 'bad');
       const previousData = data;
@@ -4665,7 +4816,7 @@ notify pgrst, 'reload schema';`;
     const invoice = type === 'invoice';
     const item = (invoice ? data.invoices : data.quotes).find(row => row.id === id);
     if (!item || (!invoice && !confirmQuoteReview(item))) return;
-    const label = invoice ? 'Factura' : 'Presupuesto';
+    const label = invoice ? (item.status === 'Borrador' ? 'Factura · Borrador' : 'Factura') : 'Presupuesto';
     const client = data.clients.find(row => row.id === item.clientId) || {};
     const brand = normalizeBranding(data.company.branding);
     const sourceQuote = invoice && data.quotes.find(row => row.id === item.sourceQuoteId);
@@ -4684,7 +4835,7 @@ notify pgrst, 'reload schema';`;
       [invoice ? 'Vencimiento' : 'Válido hasta', (invoice ? item.due : item.validUntil) ? dateFmt(invoice ? item.due : item.validUntil) : '']
     ].filter(([, value]) => value);
     const lines = (Array.isArray(item.items) ? item.items : []).map(line => [
-      CORE.customerMaterialDescription(line.description) || line.category || 'Partida',
+      CORE.customerMaterialDescription(line.customerDescription || line.description) || line.category || 'Partida',
       num(line.quantity).toLocaleString('es-ES') + ' ' + (line.unit || 'ud'),
       money(line.unitPrice), money(quoteLineTotal(line)), line.category || 'Otros'
     ]);
@@ -4893,13 +5044,25 @@ notify pgrst, 'reload schema';`;
     if (action === 'quote-to-invoice') { quoteToInvoice(target.dataset.id); return; }
     if (action === 'export-quote-materials') { exportQuoteMaterials(target.dataset.id); return; }
     if (action === 'payment') { openPayment(target.dataset.id); return; }
+    if (action === 'undo-shared-edit') { revertSharedEdit(); return; }
     if (action === 'advance-workflow') { applyWorkflowAction(target); return; }
+    if (action === 'postpone-task') {
+      const task = data.tasks.find(row => row.id === target.dataset.id);
+      if (!task || !isTaskOpen(task)) return;
+      const date = new Date([today, myDayDate || today, task.due || today].sort().at(-1) + 'T12:00:00');
+      date.setDate(date.getDate() + 1);
+      if (commitChange(() => { task.due = dateKey(date); task.updatedAt = nowIso(); })) {
+        render();
+        toast('Tarea aplazada al ' + dateFmt(task.due) + '.', 'good');
+      }
+      return;
+    }
     if (action === 'toggle-task') {
       const t = data.tasks.find(x => x.id === target.dataset.id);
       const status = target.dataset.status;
       if (!t || !['Hecha', 'Pendiente'].includes(status) || isTaskOpen(t) === (status === 'Pendiente')) return;
       const inDetail = Boolean(target.closest('#modal-root'));
-      if (commitChange(() => { t.status = status; t.updatedAt = nowIso(); })) {
+      if (commitChange(() => { t.status = status; t.updatedAt = nowIso(); t.completedAt = status === 'Hecha' ? t.updatedAt : ''; })) {
         render();
         if (inDetail) renderDetail('task', t.id);
         toast(status === 'Hecha' ? 'Tarea marcada como hecha.' : 'Tarea reabierta.', 'good');

@@ -237,7 +237,9 @@ public final class MainActivity extends Activity {
                         if (type.startsWith("image/")) { imageCapture = true; break; }
                     }
                 }
-                if (imageCapture) {
+                boolean cameraRequested = android.os.SystemClock.elapsedRealtime() - cameraRequestedAt < 3000L;
+                cameraRequestedAt = -10000L;
+                if (imageCapture || cameraRequested) {
                     openCamera();
                     return true;
                 }
@@ -425,6 +427,8 @@ public final class MainActivity extends Activity {
         String script = "if(window.__gestionClientesNativeSaveResult){window.__gestionClientesNativeSaveResult('" + safeId + "'," + (saved ? "true" : "false") + ");}";
         webView.post(() -> webView.evaluateJavascript(script, null));
     }
+
+    private volatile long cameraRequestedAt = -10000L;
 
     private void openCamera() {
         try {
@@ -679,21 +683,50 @@ public final class MainActivity extends Activity {
             }
         }
 
+        private String sanitizeStorageShadow(String snapshot) throws org.json.JSONException {
+            org.json.JSONObject input = new org.json.JSONObject(snapshot);
+            org.json.JSONObject output = new org.json.JSONObject();
+            String key = "gestion_clientes_data_v1";
+            String[] keys = {key, key + "_owner", key + "_theme", key + "_reminders", key + "_reminders_shown",
+                key + "_sync_base", key + "_replace_cloud_pending", key + "_cloud_at", "gestion_clientes_inbox_v1"};
+            java.util.Set<String> allowed = new java.util.HashSet<>(java.util.Arrays.asList(keys));
+            java.util.Iterator<String> names = input.keys();
+            while (names.hasNext()) {
+                String name = names.next();
+                Object value = input.opt(name);
+                if (value instanceof String && (allowed.contains(name) || name.startsWith("gestion-clientes.quote-draft."))) {
+                    output.put(name, value);
+                }
+            }
+            return output.toString();
+        }
+
         @JavascriptInterface
         public String getLocalStorageSnapshot() {
-            return getSharedPreferences(BRIDGE_PREFS, MODE_PRIVATE).getString(STORAGE_SHADOW_KEY, "{}");
+            android.content.SharedPreferences prefs = getSharedPreferences(BRIDGE_PREFS, MODE_PRIVATE);
+            String raw = prefs.getString(STORAGE_SHADOW_KEY, "{}");
+            try {
+                String snapshot = sanitizeStorageShadow(raw);
+                if (!raw.equals(snapshot)) prefs.edit().putString(STORAGE_SHADOW_KEY, snapshot).apply();
+                return snapshot;
+            } catch (org.json.JSONException error) { return "{}"; }
         }
 
         @JavascriptInterface
         public boolean saveLocalStorage(String snapshot) {
             if (snapshot == null || snapshot.length() > MAX_DOWNLOAD_BYTES) return false;
             try {
-                new org.json.JSONObject(snapshot);
+                String sanitized = sanitizeStorageShadow(snapshot);
                 return getSharedPreferences(BRIDGE_PREFS, MODE_PRIVATE)
-                        .edit().putString(STORAGE_SHADOW_KEY, snapshot).commit();
-            } catch (Exception error) {
+                        .edit().putString(STORAGE_SHADOW_KEY, sanitized).commit();
+            } catch (org.json.JSONException error) {
                 return false;
             }
+        }
+
+        @JavascriptInterface
+        public void requestCameraCapture(boolean capture) {
+            cameraRequestedAt = capture ? android.os.SystemClock.elapsedRealtime() : -10000L;
         }
 
         @JavascriptInterface

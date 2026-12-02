@@ -1,6 +1,6 @@
 {
   "name": "gestion-clientes",
-  "version": "1.0.53",
+  "version": "1.0.54",
   "private": true,
   "description": "Gestión de clientes, leads, obras, tareas y finanzas.",
   "main": "desktop/main.cjs",
@@ -38,7 +38,8 @@
     },
     "@electron/universal@2.0.3": {
       "minimatch": "11.0.9"
-    }
+    },
+    "tar": "8.0.5"
   },
   "build": {
     "appId": "com.ivory37.gestionclientes.desktop",

@@ -45,23 +45,41 @@ function isLocalApp(value) {
 
 function isTrustedAppDocument(value) { return isHostedApp(value) || isLocalApp(value); }
 
+const shadowKeys = new Set([
+  'gestion_clientes_data_v1', 'gestion_clientes_data_v1_owner', 'gestion_clientes_data_v1_theme',
+  'gestion_clientes_data_v1_reminders', 'gestion_clientes_data_v1_reminders_shown',
+  'gestion_clientes_data_v1_sync_base', 'gestion_clientes_data_v1_replace_cloud_pending',
+  'gestion_clientes_data_v1_cloud_at', 'gestion_clientes_inbox_v1'
+]);
+
+function sanitizeStorageShadow(raw) {
+  if (typeof raw !== 'string' || raw.length > 12 * 1024 * 1024) return '';
+  const saved = JSON.parse(raw);
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return '';
+  return JSON.stringify(Object.fromEntries(Object.entries(saved).filter(([key, value]) =>
+    typeof value === 'string' && (shadowKeys.has(key) || key.startsWith('gestion-clientes.quote-draft.')))));
+}
+
 function readStorageShadow() {
   try {
     const raw = fs.readFileSync(storageShadowPath, 'utf8');
-    return raw.length <= 12 * 1024 * 1024 ? raw : '';
+    const sanitized = sanitizeStorageShadow(raw);
+    if (sanitized && sanitized !== raw) void writeStorageShadow(sanitized);
+    return sanitized;
   } catch (_) { return ''; }
 }
 
-async function writeStorageShadow(raw) {
-  if (typeof raw !== 'string' || raw.length > 12 * 1024 * 1024) return;
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+let shadowQueue = Promise.resolve();
+function writeStorageShadow(raw) {
+  shadowQueue = shadowQueue.then(async () => {
+    const snapshot = sanitizeStorageShadow(raw);
+    if (!snapshot) return;
     await fsp.mkdir(userDataPath, { recursive: true });
-    const tempPath = storageShadowPath + '.' + process.pid + '.' + Date.now() + '.' + Math.random().toString(36).slice(2) + '.tmp';
-    await fsp.writeFile(tempPath, raw, 'utf8');
+    const tempPath = storageShadowPath + '.' + process.pid + '.tmp';
+    await fsp.writeFile(tempPath, snapshot, 'utf8');
     await fsp.rename(tempPath, storageShadowPath);
-  } catch (_) {}
+  }).catch(() => {});
+  return shadowQueue;
 }
 
 ipcMain.on('gestionclientes:read-storage-shadow', (event) => {

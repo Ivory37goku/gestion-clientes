@@ -73,6 +73,11 @@
   }
 
   function fingerprint(value) {
+    if (value?.attachment?.path && value.attachment.content) {
+      const attachment = { ...value.attachment };
+      delete attachment.content;
+      value = { ...value, attachment };
+    }
     const input = stableStringify(value);
     let first = 0x811c9dc5;
     let second = 0x9e3779b9;
@@ -140,7 +145,7 @@
   }
 
   function financialMetrics(invoices, payments, expenses, monthKey) {
-    const invoiceRows = Array.isArray(invoices) ? invoices : [];
+    const invoiceRows = Array.isArray(invoices) ? invoices.filter(row => row.status !== 'Borrador') : [];
     const paymentRows = Array.isArray(payments) ? payments : [];
     const expenseRows = Array.isArray(expenses) ? expenses : [];
     const round = value => Math.round((value + Number.EPSILON) * 100) / 100;

@@ -20,5 +20,4 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - run: npm test
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
+      - run: TEST_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:browser
