@@ -2,13 +2,40 @@ name: Publicar instaladores finales
 
 on:
   push:
+    branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
 
 jobs:
+  check-release:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.result.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if gh release view "v$version" --json url > /dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "La versión v$version ya está publicada; no se reconstruirá."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "Se publicará v$version al completar las compilaciones."
+          fi
+
   android:
+    needs: [check-release]
+    if: needs.check-release.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -84,6 +111,8 @@ jobs:
           if-no-files-found: error
 
   windows:
+    needs: [check-release]
+    if: needs.check-release.outputs.publish == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -129,6 +158,8 @@ jobs:
           if-no-files-found: error
 
   linux:
+    needs: [check-release]
+    if: needs.check-release.outputs.publish == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -175,7 +206,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [android, windows, linux]
+    needs: [check-release, android, windows, linux]
+    if: needs.check-release.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -218,4 +250,8 @@ jobs:
           if [[ -s "$compat" ]]; then
             notes="$notes El APK compatibilidad conserva la firma de la versión 1.0.35 publicada en Releases."
           fi
-          gh release create "$tag" "${assets[@]}" --verify-tag --title "Gestión Clientes $version" --notes "$notes" --generate-notes
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            gh release create "$tag" "${assets[@]}" --verify-tag --title "Gestión Clientes $version" --notes "$notes" --generate-notes
+          else
+            gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --title "Gestión Clientes $version" --notes "$notes" --generate-notes
+          fi
