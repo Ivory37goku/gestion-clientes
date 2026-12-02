@@ -36,7 +36,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" > "$RUNNER_TEMP/release-list.json"
+          # The list can lag behind the single latest-release endpoint just after publication.
+          if gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/latest-release.json"; then
+            jq -s '([.[1]] + .[0]) | reduce .[] as $release ([]; if any(.[]; .tag_name == $release.tag_name) then . else . + [$release] end)' \
+              "$RUNNER_TEMP/release-list.json" "$RUNNER_TEMP/latest-release.json"
+          else
+            cat "$RUNNER_TEMP/release-list.json"
+          fi |
             python3 .github/scripts/creaciones-downloads.py "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/creaciones-releases.json"
       - name: Actualizar la rama de descargas
         shell: bash
