@@ -683,7 +683,10 @@
         ? newBtn('lead', 'Crear lead') + btn('＋ Nuevo cliente', 'new', '', ' data-type="client"')
         : nextSetupStep === 'work' ? newBtn('work', 'Crear obra') : '';
     const setup = nextSetupStep ? '<section class="setup-card" aria-label="Puesta en marcha"><div class="setup-copy"><p class="eyebrow">INICIO RÁPIDO · ' + onboarding.completed + ' DE ' + onboarding.total + ' PASOS</p><h2>' + esc(setupCopy[nextSetupStep][0]) + '</h2><p>' + esc(setupCopy[nextSetupStep][1]) + '</p></div><div class="setup-steps" role="list">' + onboarding.steps.map((step, index) => '<span class="setup-step" role="listitem" data-state="' + (step.complete ? 'complete' : step.id === nextSetupStep ? 'next' : 'pending') + '"><span class="setup-step-mark" aria-hidden="true">' + (step.complete ? '✓' : String(index + 1)) + '</span>' + esc(step.label) + '</span>').join('') + '</div><div class="setup-actions">' + setupActions + '</div></section>' : '';
-    const attn = renderAttention();
+    const weekAhead = new Date(today + 'T12:00:00');
+    weekAhead.setDate(weekAhead.getDate() + 7);
+    const weekAheadKey = dateKey(weekAhead);
+    const attn = renderAttention(weekAheadKey);
     const hr = new Date().getHours(); const greet = hr < 13 ? 'Buenos días' : hr < 21 ? 'Buenas tardes' : 'Buenas noches';
     const who = (data.company.owner || '').trim().split(/\s+/)[0] || data.company.name || '';
     const overdueN = data.tasks.filter(t => isTaskOpen(t) && t.due && t.due < today).length;
@@ -700,6 +703,12 @@
       contactActions('lead', entry.lead, entry.idle, false) + '</div>').join('') +
       '</div>' : '<p class="muted">Sin contactos pendientes.</p>';
     const works3 = workRows.slice(0, 4).map(w => '<button class="cmd-w" data-action="detail" data-type="work" data-id="' + esc(w.id) + '"><div class="cmd-w-top"><strong>' + esc(w.name) + '</strong><span>' + (num(w.progress) || 0) + '%</span></div><div class="cmd-fn-bar"><i class="s1" style="width:' + (num(w.progress) || 0) + '%"></i></div><small>' + esc(w.status + (w.end ? ' · entrega ' + dateFmt(w.end) : '')) + '</small></button>').join('') || '<p class="muted">Aún no hay obras en marcha.</p>';
+    const upcomingPayments = data.invoices.filter(invoice =>
+      invoice.due >= today && invoice.due <= weekAheadKey && outstanding(invoice) > 0);
+    const upcomingTotal = upcomingPayments.reduce((total, invoice) => total + outstanding(invoice), 0);
+    const upcomingSummary = upcomingPayments.length
+      ? money(upcomingTotal) + ' por vencer hasta el ' + dateFmt(weekAheadKey)
+      : 'Sin vencimientos en los próximos siete días';
     const inv3 = data.invoices.filter(i => outstanding(i) > 0).sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).slice(0, 3).map(i => '<button class="cmd-inv ' + (i.due && i.due < today ? 'late' : '') + '" data-action="detail" data-type="invoice" data-id="' + esc(i.id) + '"><span>' + esc(i.title || i.number) + '<small>' + (i.due ? (i.due < today ? 'vencida ' : 'vence ') + esc(dateFmt(i.due)) : 'sin fecha') + '</small></span><b>' + esc(money(outstanding(i))) + '</b></button>').join('') || '<p class="muted">No hay cobros pendientes.</p>';
     const tasksContent = dueTasks.length ? '<div class="list">' + dueTasks.map(t => row(t.title, (workName(t.workId) || selected(data.clients, t.clientId) || 'Sin obra asignada') + ' · vence ' + dateFmt(t.due), t.status, '<span class="row-date">' + esc(dateFmt(t.due, { day: '2-digit', month: 'short' })) + '</span>', '', t.id, 'task')).join('') + '</div>' : empty('Sin tareas próximas', 'Crea tareas y asígnalas a una obra para tenerlas a mano.', 'task', 'Crear tarea');
     const cdates = {};
@@ -719,10 +728,10 @@
     const diff = wk1 - wk0;
     const rhythm = '<div class="cmd-rh"><div class="cmd-rh-stats"><div><strong>' + wk1 + '</strong><span>contactos esta semana</span></div><div><strong class="' + (diff >= 0 ? 'up' : 'down') + '">' + (diff >= 0 ? '+' : '') + diff + '</strong><span>frente a la semana anterior</span></div><div><strong class="sunc">' + streak + '</strong><span>' + (streak === 1 ? 'día seguido' : 'días seguidos') + ' contactando</span></div></div><div class="cmd-bars" role="img" aria-label="Contactos registrados en los últimos 14 días">' + series.map(x => '<i class="' + (x.d === today ? 'now' : '') + '" style="height:' + Math.max(6, Math.round(x.n / smax * 100)) + '%" title="' + esc(dateFmt(x.d) + ': ' + x.n) + '"></i>').join('') + '</div></div>';
     const activityCard = renderRecentActivity();
-    return setup + hero + kpis + '<div class="cmd-grid"><div class="cmd-a">' + card('Contactar hoy', queueMini, 'Los más urgentes de tu cola', '<button class="text-link" data-view="cola">Ver todos →</button>') + '</div><div class="cmd-b">' + card('Embudo comercial', funnel, 'Valor por etapa', '<button class="text-link" data-view="leads">Abrir CRM →</button>') + '</div><div class="cmd-c">' + attn + '</div><div class="cmd-d">' + card('Obras en marcha', '<div class="cmd-ws">' + works3 + '</div>', 'Por fecha de entrega', '<button class="text-link" data-view="works">Ver obras →</button>') + '</div><div class="cmd-e">' + card('Cobros pendientes', '<div class="cmd-invs">' + inv3 + '</div>', 'Facturas abiertas', '<button class="text-link" data-view="finance">Facturas →</button>') + '</div><div class="cmd-f">' + card('Tareas por vencer', tasksContent, 'Próximas fechas', '<button class="text-link" data-view="tasks">Tareas →</button>') + '</div><div class="cmd-g">' + activityCard + '</div><div class="cmd-h">' + card('Ritmo de contacto', rhythm, 'Últimos 14 días', '<button class="text-link" data-view="cola">Contactar →</button>') + '</div></div>';
+    return setup + hero + kpis + '<div class="cmd-grid"><div class="cmd-a">' + card('Contactar hoy', queueMini, 'Los más urgentes de tu cola', '<button class="text-link" data-view="cola">Ver todos →</button>') + '</div><div class="cmd-b">' + card('Embudo comercial', funnel, 'Valor por etapa', '<button class="text-link" data-view="leads">Abrir CRM →</button>') + '</div><div class="cmd-c">' + attn + '</div><div class="cmd-d">' + card('Obras en marcha', '<div class="cmd-ws">' + works3 + '</div>', 'Por fecha de entrega', '<button class="text-link" data-view="works">Ver obras →</button>') + '</div><div class="cmd-e">' + card('Cobros pendientes', '<div class="cmd-invs">' + inv3 + '</div>', upcomingSummary, '<button class="text-link" data-view="finance">Facturas →</button>') + '</div><div class="cmd-f">' + card('Tareas por vencer', tasksContent, 'Próximas fechas', '<button class="text-link" data-view="tasks">Tareas →</button>') + '</div><div class="cmd-g">' + activityCard + '</div><div class="cmd-h">' + card('Ritmo de contacto', rhythm, 'Últimos 14 días', '<button class="text-link" data-view="cola">Contactar →</button>') + '</div></div>';
   }
 
-  function renderAttention() {
+  function renderAttention(weekAheadKey) {
     const tasks = data.tasks.filter(t => isTaskOpen(t) && t.due && t.due <= today).map(t => ({ type: 'task', id: t.id, rank: t.due, title: t.title, detail: (t.due < today ? 'Tarea vencida' : 'Tarea para hoy') + ' · ' + (workName(t.workId) || selected(data.clients, t.clientId) || 'Sin obra') }));
     const leads = data.leads.filter(l => !['Ganado', 'Perdido'].includes(l.stage) && l.nextDate && l.nextDate <= today).map(l => ({ type: 'lead', id: l.id, rank: l.nextDate, title: l.name || l.company || 'Seguimiento comercial', detail: (l.nextDate < today ? 'Seguimiento atrasado' : 'Seguimiento para hoy') + (l.company && l.name ? ' · ' + l.company : '') }));
     const staleCutoff = dateKey(new Date(Date.now() - 7 * 86400000));
@@ -730,7 +739,15 @@
     const urgentIncidents = data.tasks.filter(t => t.category === 'Incidencia' && isTaskOpen(t) && t.priority === 'Alta').map(t => ({ type: 'task', id: t.id, rank: t.due && t.due < today ? t.due : today, title: t.title || 'Incidencia urgente', detail: 'Incidencia de prioridad alta' + (t.due ? ' · vence ' + dateFmt(t.due) : '') }));
     const events = data.events.filter(e => isEventOpen(e) && e.date === today).map(e => ({ type: 'event', id: e.id, rank: e.date + (e.time || ''), title: e.title || 'Cita de hoy', detail: [e.time, e.kind, workName(e.workId) || selected(data.clients, e.clientId), e.island].filter(Boolean).join(' · ') }));
     const invoices = data.invoices.filter(i => outstanding(i) > 0 && i.due && i.due < today).map(i => ({ type: 'invoice', id: i.id, rank: i.due, title: i.title || 'Factura ' + i.number, detail: 'Factura vencida · ' + money(outstanding(i)) + ' pendiente' }));
-    const dueWorks = data.works.filter(w => !['Terminada', 'Entregada', 'Cancelada'].includes(w.status) && w.end && w.end >= today && w.end <= dateKey(new Date(Date.now() + 7 * 86400000))).map(w => ({ type: 'work', id: w.id, rank: w.end, title: w.name, detail: 'Fecha de entrega · ' + dateFmt(w.end) }));
+    const dueWorks = data.works
+      .filter(work => !['Terminada', 'Entregada', 'Cancelada'].includes(work.status) && work.end && work.end <= weekAheadKey)
+      .map(work => ({
+        type: 'work',
+        id: work.id,
+        rank: work.end,
+        title: work.name,
+        detail: (work.end < today ? 'Entrega atrasada' : 'Fecha de entrega') + ' · ' + dateFmt(work.end)
+      }));
     const items = urgentIncidents.concat(tasks, leads, staleLeads, events, invoices, dueWorks).sort((a, b) => a.rank.localeCompare(b.rank)).slice(0, 6);
     const body = items.length ? '<div class="attention-list">' + items.map((x, i) => '<button class="attention-item" data-action="detail" data-type="' + esc(x.type) + '" data-id="' + esc(x.id) + '"><span class="attention-index">' + String(i + 1).padStart(2, '0') + '</span><span class="attention-copy"><strong>' + esc(x.title) + '</strong><small>' + esc(x.detail) + '</small></span><span class="attention-arrow">↗</span></button>').join('') + '</div>' : '<div class="attention-clear"><span class="attention-check">✓</span><div><strong>Todo al día</strong><p>No hay tareas vencidas, seguimientos atrasados ni entregas próximas.</p></div><button type="button" class="text-link" data-view="myday">Ver mi día →</button></div>';
     return card('Lo que pide atención hoy', body, items.length ? items.length + ' asuntos necesitan seguimiento' : 'Sin alertas pendientes', '<button class="text-link" data-view="myday">Abrir mi día →</button>');
