@@ -17,6 +17,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
 import android.view.Window;
@@ -60,6 +61,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_SAVE_FILE = 4102;
     private static final int REQUEST_POST_NOTIFICATIONS = 4103;
     private static final int REQUEST_LOCATION = 4104;
+    private static final int REQUEST_CAPTURE_PHOTO = 4105;
     private static final int MAX_DOWNLOAD_BYTES = 12 * 1024 * 1024;
 
     private WebView webView;
@@ -67,6 +69,8 @@ public final class MainActivity extends Activity {
     private String locationOrigin;
     private View loadingOverlay;
     private ValueCallback<Uri[]> fileChooserCallback;
+    private File cameraPhoto;
+    private Uri cameraPhotoUri;
     private byte[] pendingSaveBytes;
     private String pendingSaveName;
     private String pendingSaveMime;
@@ -221,18 +225,31 @@ public final class MainActivity extends Activity {
 
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-                if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
+                if (fileChooserCallback != null) {
+                    callback.onReceiveValue(null);
+                    return true;
+                }
                 fileChooserCallback = callback;
-                Intent intent;
+                boolean imageCapture = params.isCaptureEnabled();
+                if (imageCapture) {
+                    imageCapture = false;
+                    for (String type : params.getAcceptTypes()) {
+                        if (type.startsWith("image/")) { imageCapture = true; break; }
+                    }
+                }
+                if (imageCapture) {
+                    openCamera();
+                    return true;
+                }
                 try {
-                    intent = params.createIntent();
+                    Intent intent = params.createIntent();
                     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     startActivityForResult(intent, REQUEST_PICK_FILE);
                     return true;
                 } catch (ActivityNotFoundException error) {
-                    fileChooserCallback = null;
+                    finishFileChooser(null);
                     Toast.makeText(MainActivity.this, "No hay selector de archivos disponible.", Toast.LENGTH_LONG).show();
-                    return false;
+                    return true;
                 }
             }
         });
@@ -409,17 +426,56 @@ public final class MainActivity extends Activity {
         webView.post(() -> webView.evaluateJavascript(script, null));
     }
 
+    private void openCamera() {
+        try {
+            File directory = new File(getCacheDir(), "camera-photos");
+            if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("No se pudo crear la carpeta de fotos");
+            File[] previous = directory.listFiles();
+            long cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L;
+            if (previous != null) {
+                for (File file : previous) if (file.lastModified() < cutoff) file.delete();
+            }
+            cameraPhoto = File.createTempFile("captura-", ".jpg", directory);
+            cameraPhotoUri = FileProvider.getUriForFile(this, getPackageName() + ".shared-pdf", cameraPhoto);
+            Intent capture = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            capture.putExtra(MediaStore.EXTRA_OUTPUT, cameraPhotoUri);
+            capture.setClipData(ClipData.newRawUri("Foto", cameraPhotoUri));
+            capture.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(capture, REQUEST_CAPTURE_PHOTO);
+        } catch (ActivityNotFoundException | IllegalArgumentException | SecurityException | IOException error) {
+            finishCamera(false);
+            Toast.makeText(this, "No se pudo abrir la cámara. Puedes adjuntar una foto con Seleccionar archivo.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void finishFileChooser(Uri[] results) {
+        ValueCallback<Uri[]> callback = fileChooserCallback;
+        fileChooserCallback = null;
+        if (callback != null) callback.onReceiveValue(results);
+    }
+
+    private void finishCamera(boolean captured) {
+        if (cameraPhotoUri != null) {
+            revokeUriPermission(cameraPhotoUri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        }
+        Uri[] results = captured && cameraPhotoUri != null && cameraPhoto != null && cameraPhoto.length() > 0
+                ? new Uri[]{cameraPhotoUri} : null;
+        if (results == null && cameraPhoto != null) cameraPhoto.delete();
+        cameraPhoto = null;
+        cameraPhotoUri = null;
+        finishFileChooser(results);
+        if (captured && results == null) Toast.makeText(this, "La cámara no guardó la foto. Vuelve a intentarlo.", Toast.LENGTH_LONG).show();
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_CAPTURE_PHOTO) {
+            finishCamera(resultCode == RESULT_OK);
+            return;
+        }
         if (requestCode == REQUEST_PICK_FILE) {
-            if (fileChooserCallback != null) {
-                Uri[] results = resultCode == RESULT_OK && data != null
-                        ? WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-                        : null;
-                fileChooserCallback.onReceiveValue(results);
-                fileChooserCallback = null;
-            }
+            finishFileChooser(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
             return;
         }
         if (requestCode == REQUEST_SAVE_FILE) {
@@ -509,7 +565,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
+        finishCamera(false);
         if (webView != null) {
             webView.removeJavascriptInterface("AndroidBridge");
             webView.stopLoading();
