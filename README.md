@@ -4,11 +4,19 @@ CRM y panel de operaciones para gestionar leads, clientes, instalaciones, presup
 
 Gestión Clientes es un proyecto independiente de **Control Laboral**. Puede compartir el acceso a Supabase, pero guarda sus registros en `public.gestion_clientes`, separado de los datos de la otra aplicación.
 
+## Descarga e instalación
 
-## Linux e iPhone
+| Plataforma | Cómo instalar |
+| --- | --- |
+| Web / PWA | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) e instalarla desde el navegador. |
+| Android | [Abrir la última publicación](https://github.com/Ivory37goku/gestion-clientes/releases/latest) y descargar el archivo `-android.apk`. |
+| Windows x64 | [Abrir la última publicación](https://github.com/Ivory37goku/gestion-clientes/releases/latest) y ejecutar el instalador `-windows.exe`. |
+| Linux x86-64 | [Abrir la última publicación](https://github.com/Ivory37goku/gestion-clientes/releases/latest) y elegir el paquete `-linux-amd64.deb` para Debian o Ubuntu, o el archivo `-linux-x64.AppImage`. |
+| iPhone / iPad | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) en Safari y pulsar **Compartir → Añadir a pantalla de inicio**. |
 
-- **Linux x86-64.** Descarga el archivo `.AppImage` de la última publicación y ábrelo después de darle permiso de ejecución. Si tu distribución no tiene FUSE, puedes ejecutarlo con `--appimage-extract-and-run`.
-- **iPhone o iPad.** Abre la [app web](https://ivory37goku.github.io/gestion-clientes/) en Safari, pulsa **Compartir** y elige **Añadir a pantalla de inicio**. Se instala como app web. Los avisos en segundo plano de Android dependen de su integración nativa.
+Para ejecutar el AppImage, dale permiso de ejecución. Si tu distribución no tiene FUSE, puedes usar `--appimage-extract-and-run`.
+
+Consulta las [notas de publicación](https://github.com/Ivory37goku/gestion-clientes/releases) para ver el historial de versiones.
 
 ## Vista general
 
@@ -64,31 +72,6 @@ Las capturas usan datos ficticios para enseñar la interfaz.
 - Si dos dispositivos cambian el mismo registro, conserva las dos versiones y permite elegir cuál sincronizar.
 - Modos oscuro y claro y personalización de la marca para la app, los documentos imprimibles y las propuestas de cliente.
 - IGIC general de Canarias como tipo inicial; el porcentaje se puede modificar para cada operación.
-
-## Descarga e instalación
-
-La paleta, el icono y el logo están a mano en **Administración → Marca** (también en la pestaña **Marca** de Ajustes). El icono compacto se muestra en la barra lateral; el logo completo se conserva para presupuestos, facturas y propuestas.
-
-| Plataforma | Descarga o acceso |
-| --- | --- |
-| Web / PWA | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) |
-| Android | [Descargar APK Gestión Clientes 1.0.34](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.34/gestion-clientes-1.0.34-android.apk) |
-| Windows | [Abrir las compilaciones de Windows](https://github.com/Ivory37goku/gestion-clientes/actions/workflows/windows.yml) |
-
-En Android, descarga el APK e instálalo desde el dispositivo. En Windows, descarga el instalador Setup desde el workflow. La PWA también se puede añadir a la pantalla de inicio desde el navegador.
-
-La app busca actualizaciones automáticamente y las aplica cuando no hay cambios pendientes en los formularios.
-
-### Novedades de la versión 1.0.34
-
-- Recupera la base 1.0.33 y permite compartir PDF desde Android.
-- El APK usa un certificado nuevo. Si no se instala sobre la versión anterior, exporta y verifica una copia antes de desinstalar.
-
-### Novedades de la versión 1.0.25
-
-- El inicio muestra los pasos que faltan según los datos reales de empresa, leads, clientes y obras.
-- Corregido el ancho horizontal sobrante en móvil y escritorio; el menú lateral cerrado ya no desplaza la página.
-- Las coordenadas manuales quedan en un apartado opcional. La dirección sigue siendo el dato habitual para localizar la instalación.
 
 ## Sincronización privada
 
