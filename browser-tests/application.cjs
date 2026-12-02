@@ -171,3 +171,26 @@ test('loads feature files and opens the agenda without a connection', async (t) 
   await page.getByRole('heading', { name: 'Agenda', exact: true }).waitFor();
   assert.deepEqual(errors, []);
 });
+
+test('shows only sent quotes with a follow-up due in the dashboard', async (t) => {
+  const { page, url } = await openApp(t);
+  await page.addInitScript(() => {
+    localStorage.setItem('gestion_clientes_data_v1', JSON.stringify({
+      version: 1,
+      company: {}, leads: [], clients: [], works: [], tasks: [], invoices: [],
+      quotes: [
+        { id: 'sent', title: 'Propuesta enviada', status: 'Enviada', followUpDate: '2000-01-01' },
+        { id: 'accepted', title: 'Propuesta aceptada', status: 'Aceptada', followUpDate: '2000-01-01' },
+        { id: 'future', title: 'Seguimiento futuro', status: 'Enviada', followUpDate: '2999-01-01' }
+      ]
+    }));
+  });
+  await page.goto(url);
+  const attention = page.locator('.attention-list');
+  const sent = attention.getByRole('button', { name: /Propuesta enviada/ });
+  await sent.getByText('Seguimiento de presupuesto atrasado', { exact: false }).waitFor();
+  assert.equal(await attention.getByText('Propuesta aceptada').count(), 0);
+  assert.equal(await attention.getByText('Seguimiento futuro').count(), 0);
+  await sent.click();
+  await page.getByRole('dialog').getByText('Próxima gestión', { exact: true }).waitFor();
+});
