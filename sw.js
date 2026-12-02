@@ -1,16 +1,28 @@
 'use strict';
 
-const CACHE = 'gestion-clientes-v65';
+const CACHE = 'gestion-clientes-v66';
 const ASSETS = [
   './',
   './index.html',
-  './core.js?v=1.0.56-sync',
-  './delivery.js?v=1.0.56',
+  './core.js?v=1.0.57-sync',
+  './delivery.js?v=1.0.57',
   './vendor/pdf-lib.min.js',
   './cliente.html',
   './privacidad-whatsapp.html',
-  './styles.css?v=1.0.56',
-  './app.js?v=1.0.56-sync',
+  './styles.css?v=1.0.57',
+  './modules/agenda.js?v=1.0.57',
+  './modules/apariencia.js?v=1.0.57',
+  './modules/asistente.js?v=1.0.57',
+  './modules/clientes-obras.js?v=1.0.57',
+  './modules/contactos.js?v=1.0.57',
+  './modules/documentos.js?v=1.0.57',
+  './modules/documentos-cliente.js?v=1.0.57',
+  './modules/entregas.js?v=1.0.57',
+  './modules/facturas.js?v=1.0.57',
+  './modules/nube.js?v=1.0.57',
+  './modules/presupuestos.js?v=1.0.57',
+  './modules/ubicaciones.js?v=1.0.57',
+  './app.js?v=1.0.57-sync',
   './manifest.json',
   './supabase-config.js',
   './vendor/supabase.js',

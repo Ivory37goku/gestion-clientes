@@ -59,6 +59,12 @@ jobs:
           grep -Fq "package: name='com.ivory37.gestionclientes'" <<< "$badging"
           grep -Fq "versionName='$version'" <<< "$badging"
           if grep -q '^application-debuggable' <<< "$badging"; then exit 1; fi
+          for asset in index.html sw.js app.js modules/*.js; do
+            if ! cmp -s "$asset" <(unzip -p "$apk" "assets/$asset"); then
+              echo "::error::Falta el recurso web actualizado assets/$asset en el APK."
+              exit 1
+            fi
+          done
           mkdir -p verified-apk
           cp "$apk" verified-apk/
           compat="downloads/gestion-clientes-$version-compatibilidad.apk"

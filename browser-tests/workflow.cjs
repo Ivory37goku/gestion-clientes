@@ -1,0 +1,30 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {openApp}=require('./fixture.cjs');
+test('visit completion cancels reminders and other work advances directly',async t=>{
+  const {page,url}=await openApp(t,{viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await page.addInitScript(()=>{
+    window.AndroidBridge={getNotificationState:()=> 'Activados',syncReminderPlan:raw=>{window.testPlan=JSON.parse(raw);return true;}};
+    const now=new Date();
+    const day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+    const key='gestion_clientes_data_v1';
+    if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify({version:1,company:{},leads:[{id:'l',name:'Seguimiento prueba',stage:'Nuevo',nextDate:day}],clients:[],works:[{id:'w',name:'Instalación prueba',status:'Planificada',start:day,end:day}],tasks:[],quotes:[{id:'q',title:'Propuesta prueba',status:'Borrador',date:day,amount:10,items:[{description:'Material',quantity:1,unitPrice:10}]}],invoices:[],events:[{id:'e',title:'Visita prueba',date:day,kind:'Visita de obra'}]}));
+  });
+  await page.goto(url+'/?recordatorios=1');
+  await page.getByRole('button',{name:'Activar avisos',exact:true}).click();
+  await page.waitForFunction(()=>window.testPlan?.some(entry=>entry.body.includes('Visita de obra: 1')));
+  await page.getByRole('button',{name:'Marcar como realizada',exact:true}).click();
+  await page.getByText('Visita prueba',{exact:true}).waitFor({state:'hidden'});
+  await page.waitForFunction(()=>window.testPlan?.length>0 && window.testPlan.every(entry=>!entry.body.includes('Visita de obra:')));
+  await page.getByRole('button',{name:'Marcar seguimiento hecho',exact:true}).click();
+  await page.getByRole('button',{name:'Iniciar instalación',exact:true}).first().click();
+  await page.getByRole('button',{name:'Marcar instalación terminada',exact:true}).first().click();
+  await page.getByRole('button',{name:'Marcar como enviado',exact:true}).click();
+  const state=await page.evaluate(()=>JSON.parse(localStorage.getItem('gestion_clientes_data_v1')));
+  assert.equal(state.events[0].status,'Realizada');
+  assert.equal(state.works[0].status,'Terminada');
+  assert.equal(state.works[0].progress,100);
+  assert.equal(state.leads[0].stage,'Contactado');
+  assert.equal(state.leads[0].nextDate,'');
+  assert.equal(state.quotes[0].status,'Enviada');
+});

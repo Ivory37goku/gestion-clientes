@@ -3,26 +3,29 @@ plugins {
 }
 
 def webAppRoot = rootProject.projectDir.parentFile
-tasks.register('syncWebAssets', Sync) {
+def webAssetsDir = layout.buildDirectory.dir('generated/webAssets').get().asFile
+def syncWebAssets = tasks.register('syncWebAssets', Sync) {
     from(webAppRoot) {
-        include 'index.html', 'cliente.html', 'privacidad-whatsapp.html', 'core.js', 'delivery.js', 'app.js', 'styles.css', 'manifest.json', 'sw.js', 'supabase-config.js'
+        include 'index.html', 'cliente.html', 'privacidad-whatsapp.html', 'core.js', 'delivery.js', 'app.js', 'styles.css', 'manifest.json', 'sw.js', 'supabase-config.js', 'modules/*.js'
         include 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'brand-icon.svg'
     }
     from(new File(webAppRoot, 'vendor')) {
         into 'vendor'
         include 'supabase.js', 'SUPABASE-LICENSE.txt', 'pdf-lib.min.js', 'PDF-LIB-LICENSE.txt'
     }
-    into layout.projectDirectory.dir('src/main/assets')
+    into webAssetsDir
 }
 
 tasks.named('preBuild').configure {
-    dependsOn tasks.named('syncWebAssets')
+    dependsOn syncWebAssets
 }
 
 def releaseKeystore = providers.environmentVariable('ANDROID_KEYSTORE_FILE')
 def releasePassword = providers.environmentVariable('ANDROID_KEYSTORE_PASSWORD')
 
 android {
+    sourceSets.main.assets.srcDir webAssetsDir
+
     signingConfigs {
         if (releaseKeystore.isPresent()) {
             release {
@@ -42,8 +45,8 @@ android {
         applicationId 'com.ivory37.gestionclientes'
         minSdk 24
         targetSdk 34
-        versionCode 56
-        versionName '1.0.56'
+        versionCode 57
+        versionName '1.0.57'
     }
 
     buildTypes {
