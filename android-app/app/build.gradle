@@ -3,13 +3,8 @@ plugins {
 }
 
 def webAppRoot = rootProject.projectDir.parentFile
-abstract class SyncWebAssets extends Sync {
-    @Internal
-    abstract DirectoryProperty getWebAssetsDirectory()
-}
-
-def syncWebAssets = tasks.register('syncWebAssets', SyncWebAssets) {
-    webAssetsDirectory.set(layout.buildDirectory.dir('generated/webAssets'))
+def webAssetsDir = layout.buildDirectory.dir('generated/webAssets').get().asFile
+def syncWebAssets = tasks.register('syncWebAssets', Sync) {
     from(webAppRoot) {
         include 'index.html', 'cliente.html', 'privacidad-whatsapp.html', 'core.js', 'delivery.js', 'app.js', 'styles.css', 'manifest.json', 'sw.js', 'supabase-config.js', 'modules/*.js'
         include 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'brand-icon.svg'
@@ -18,17 +13,19 @@ def syncWebAssets = tasks.register('syncWebAssets', SyncWebAssets) {
         into 'vendor'
         include 'supabase.js', 'SUPABASE-LICENSE.txt', 'pdf-lib.min.js', 'PDF-LIB-LICENSE.txt'
     }
-    into webAssetsDirectory
+    into webAssetsDir
 }
 
-androidComponents.onVariants(androidComponents.selector().all()) { variant ->
-    variant.sources.assets.addGeneratedSourceDirectory(syncWebAssets) { it.webAssetsDirectory }
+tasks.named('preBuild').configure {
+    dependsOn syncWebAssets
 }
 
 def releaseKeystore = providers.environmentVariable('ANDROID_KEYSTORE_FILE')
 def releasePassword = providers.environmentVariable('ANDROID_KEYSTORE_PASSWORD')
 
 android {
+    sourceSets.main.assets.srcDir webAssetsDir
+
     signingConfigs {
         if (releaseKeystore.isPresent()) {
             release {
