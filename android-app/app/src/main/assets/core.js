@@ -260,5 +260,5 @@
     return plan.sort((a, b) => a.at - b.at).slice(0, 512);
   }
 
-  return { COLLECTIONS, migrateInboxEntries, onboardingChecklist, inspectBackup, monthEndKey, fingerprint, makeSyncSnapshot, findSyncConflicts, findUnbasedConflicts, financialMetrics, normalizeSupplierCost, customerMaterialDescription, reminderItems, remindersForDay, reminderPlan };
+  return { COLLECTIONS, migrateInboxEntries, onboardingChecklist, inspectBackup, monthEndKey, stableStringify, fingerprint, makeSyncSnapshot, findSyncConflicts, findUnbasedConflicts, financialMetrics, normalizeSupplierCost, customerMaterialDescription, reminderItems, remindersForDay, reminderPlan };
 });

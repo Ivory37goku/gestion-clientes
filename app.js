@@ -4353,6 +4353,20 @@ notify pgrst, 'reload schema';`;
     pill.dataset.state = state || (cloudUser ? 'ok' : 'local');
     $('#sync-label').textContent = state === 'busy' ? 'Sincronizando…' : state === 'error' ? 'Error de sincronización' : cloudUser ? 'Nube conectada' : 'Guardado en este dispositivo';
   }
+  let cloudRowCache;
+  async function readCloudRow(userId) {
+    if (cloudRowCache?.userId === userId && cloudRowCache.row?.updated_at) {
+      const probe = await supa.from(CLOUD_TABLE).select('updated_at').eq('user_id', userId).maybeSingle();
+      if (probe.error) throw probe.error;
+      if (!probe.data) { cloudRowCache = undefined; return { data: null }; }
+      if (probe.data.updated_at === cloudRowCache.row.updated_at) return { data: cloudRowCache.row };
+    }
+    const result = await supa.from(CLOUD_TABLE).select('payload,updated_at').eq('user_id', userId).maybeSingle();
+    if (result.error) throw result.error;
+    cloudRowCache = { userId, row: result.data };
+    return result;
+  }
+
   async function syncCloud(force) {
     if (!supa || !cloudUser || !navigator.onLine) return;
     if (cloudBusy) {
@@ -4364,8 +4378,9 @@ notify pgrst, 'reload schema';`;
     const previousData = JSON.stringify(data);
     const previousConflictCount = (data._meta.syncConflicts || []).length;
     try {
-      const result = await supa.from(CLOUD_TABLE).select('payload,updated_at').eq('user_id', cloudUser.id).maybeSingle();
-      if (result.error) throw result.error;
+      const user = cloudUser;
+      const result = await readCloudRow(user.id);
+      if (cloudUser !== user) return;
       let remote = result.data && result.data.payload ? normalize(result.data.payload) : null;
       const shouldReplaceRemote = replaceCloudOnNextSync || localStorage.getItem(KEY + '_replace_cloud_pending') === '1';
       if (remote && !shouldReplaceRemote) {
@@ -4383,9 +4398,11 @@ notify pgrst, 'reload schema';`;
       const previousRemoteTime = result.data && Date.parse(result.data.updated_at);
       const remoteUpdatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousRemoteTime) ? previousRemoteTime + 1 : 0)).toISOString();
       let saveResult;
-      if (result.data) {
+      if (result.data && !shouldReplaceRemote && CORE.stableStringify(payload) === CORE.stableStringify(result.data.payload)) {
+        // The cloud copy already matches the merged local state.
+      } else if (result.data) {
         saveResult = await supa.from(CLOUD_TABLE).update({ payload, updated_at: remoteUpdatedAt })
-          .eq('user_id', cloudUser.id).eq('updated_at', result.data.updated_at).select('user_id').maybeSingle();
+          .eq('user_id', user.id).eq('updated_at', result.data.updated_at).select('updated_at').maybeSingle();
         if (saveResult.error) throw saveResult.error;
         if (!saveResult.data) {
           const raceError = new Error('La nube cambió durante la sincronización; se volverá a comparar antes de guardar.');
@@ -4393,7 +4410,7 @@ notify pgrst, 'reload schema';`;
           throw raceError;
         }
       } else {
-        saveResult = await supa.from(CLOUD_TABLE).insert({ user_id: cloudUser.id, payload, updated_at: remoteUpdatedAt }).select('user_id').maybeSingle();
+        saveResult = await supa.from(CLOUD_TABLE).insert({ user_id: user.id, payload, updated_at: remoteUpdatedAt }).select('updated_at').maybeSingle();
         if (saveResult.error) {
           if (String(saveResult.error.code || '') === '23505') {
             const raceError = new Error('La nube se creó durante la sincronización; se volverá a comparar antes de guardar.');
@@ -4404,6 +4421,8 @@ notify pgrst, 'reload schema';`;
         }
         if (!saveResult.data) throw new Error('Supabase no confirmó la escritura de datos.');
       }
+      if (cloudUser !== user) return;
+      if (saveResult?.data) cloudRowCache = { userId: user.id, row: { payload, updated_at: saveResult.data.updated_at } };
       cloudProblem = '';
       cloudSetupRequired = false;
       cloudRaceRetryCount = 0;
@@ -4414,7 +4433,7 @@ notify pgrst, 'reload schema';`;
       try {
         localStorage.setItem(KEY, JSON.stringify(data));
         localStorage.setItem(KEY + '_cloud_at', nowIso());
-        localStorage.setItem(KEY + '_sync_base', JSON.stringify(CORE.makeSyncSnapshot(data)));
+        localStorage.setItem(KEY + '_sync_base', JSON.stringify(CORE.makeSyncSnapshot(payload)));
       } catch (storageError) { console.warn('No se pudo guardar el estado de sincronización local.', storageError); }
       mirrorBridgeStorage();
       queueReminderRefresh();
