@@ -1,0 +1,38 @@
+name: Verificar preparación de D1
+on:
+  push:
+    branches: [codex/verificar-publicacion-d1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      AUTH_FROM_EMAIL: ${{ secrets.AUTH_FROM_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar Worker, bases y configuración de correo
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "::error::Falta el secreto CLOUDFLARE_API_TOKEN"
+            exit 1
+          fi
+          account=$(jq -er .account_id wrangler.jsonc)
+          worker=$(jq -er .name wrangler.jsonc)
+          db=$(jq -er '.d1_databases[] | select(.binding=="SYNC_DB") | .database_id' wrangler.jsonc)
+          base="https://api.cloudflare.com/client/v4/accounts/$account"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          status=$(curl -sS --max-time 20 "${auth[@]}" -o /dev/null -w '%{http_code}' "$base/workers/scripts/$worker/settings")
+          echo "Configuración del Worker: HTTP $status"
+          if [[ -n "$RESEND_API_KEY" && -n "$AUTH_FROM_EMAIL" ]]; then
+            echo "Los dos secretos de correo están disponibles en Actions."
+          else
+            echo "Falta al menos un secreto de correo en Actions."
+          fi
+          curl -fsS --max-time 20 "${auth[@]}" -H 'Content-Type: application/json' \
+            --data '{"sql":"SELECT name FROM sqlite_master WHERE type = ? AND name IN (?, ?, ?, ?, ?, ?, ?, ?) ORDER BY name","params":["table","gestion_clientes","ivory37_sync","sync_attachments","sync_accounts","sync_legacy_owners","sync_email_verifications","sync_sessions","sync_auth_attempts"]}' \
+            "$base/d1/database/$db/query" | jq -er 'if .success then .result[0].results[].name else error("No se pudo consultar el esquema de SYNC_DB") end'
