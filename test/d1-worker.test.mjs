@@ -93,6 +93,11 @@ test('D1 sync isolates authenticated owners and rejects conflicting writes', asy
   assert.equal((await call(attachment, first, bytes)).status, 201);
   assert.equal((await call(attachment, second)).status, 404);
   assert.deepEqual(new Uint8Array(await (await call(attachment, first)).arrayBuffer()), bytes);
+  sqlite.prepare('DELETE FROM sync_attachments WHERE user_id = ? AND filename = ? AND part = ?')
+    .run(legacy.user.id, filename, 1);
+  assert.equal((await call(attachment, first)).status, 409);
+  assert.equal((await call(attachment, first, bytes)).status, 201);
+  assert.deepEqual(new Uint8Array(await (await call(attachment, first)).arrayBuffer()), bytes);
   assert.equal((await request('auth/logout', first, {})).status, 200);
   assert.equal((await call('gestion-clientes', first)).status, 401);
 });
