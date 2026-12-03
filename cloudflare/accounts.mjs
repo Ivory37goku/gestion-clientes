@@ -90,7 +90,9 @@ async function verifyEmail(db, email, password, code) {
 }
 
 async function sendVerification(db, env, email) {
-  if (!env.BREVO_API_KEY || !env.AUTH_FROM_EMAIL) {
+  const apiKey = env.BREVO_API_KEY?.trim();
+  const sender = env.AUTH_FROM_EMAIL?.trim();
+  if (!apiKey || !sender) {
     console.error('Brevo verification email is not configured');
     throw new Error('Email configuration missing');
   }
@@ -110,12 +112,18 @@ async function sendVerification(db, env, email) {
   try {
     const delivery = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
-      headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json' },
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        sender: { email: env.AUTH_FROM_EMAIL, name: 'IVORY37' }, to: [{ email }], subject: 'Verifica tu cuenta IVORY37',
+        sender: { email: sender, name: 'IVORY37' }, to: [{ email }], subject: 'Verifica tu cuenta IVORY37',
         textContent: 'Introduce este código en Gestión Clientes o Control Laboral dentro de los próximos 15 minutos. Si no solicitaste el código, puedes ignorar este mensaje.\n\n' + code
       }),
       redirect: 'error'
+    }).catch(error => {
+      const message = String(error?.message || '');
+      const category = /header|bytestring/i.test(message) ? 'invalid_headers'
+        : /redirect/i.test(message) ? 'redirect' : 'network';
+      console.error('Brevo verification request failed', { category });
+      throw error;
     });
     if (!delivery.ok) {
       const details = await delivery.json().catch(() => null);
