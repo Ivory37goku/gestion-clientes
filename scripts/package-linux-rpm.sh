@@ -5,6 +5,7 @@ version="${1:?Indica la versión}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 deb="$(realpath "${2:?Indica la ruta al DEB oficial}")"
 output="$(realpath -m "${3:?Indica la ruta del RPM de salida}")"
+license="$(realpath "$(dirname "$0")/../LICENSE")"
 name="$(dpkg-deb -f "$deb" Package)"
 [[ "$name" =~ ^[a-z][a-z0-9-]*$ ]]
 [[ "$(dpkg-deb -f "$deb" Version)" == "$version" ]]
@@ -13,6 +14,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
 
 ln -s "$deb" "$stage/application.deb"
+cp "$license" "$stage/LICENSE"
 cat > "$stage/application.spec" <<SPEC
 %global debug_package %{nil}
 %global __os_install_post %{nil}
@@ -20,7 +22,7 @@ Name: $name
 Version: $version
 Release: 1
 Summary: Aplicación de escritorio de Ivory37
-License: LicenseRef-Proprietary
+License: MIT
 BuildArch: x86_64
 AutoReqProv: no
 Requires: glibc, glib2, gtk3, alsa-lib, cairo, cups-libs, dbus-libs, expat, libdrm
@@ -32,9 +34,11 @@ Aplicación de escritorio de Ivory37.
 
 %install
 dpkg-deb -x %{_topdir}/application.deb "%{buildroot}"
+install -Dm644 %{_topdir}/LICENSE "%{buildroot}/usr/share/licenses/$name/LICENSE"
 
 %files
 %defattr(-,root,root,-)
+%license /usr/share/licenses/$name/LICENSE
 /opt/$name
 %attr(4755,root,root) /opt/$name/chrome-sandbox
 /usr/bin/$name
