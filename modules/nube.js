@@ -1,65 +1,6 @@
 (window.GestionClientesModules ||= Object.create(null))["nube"] = function (app) {
   'use strict';
 
-  const CLOUD_TABLE = 'gestion_clientes';
-  const CLOUD_SETUP_SQL = String.raw`-- Añade la tabla que necesita Gestión Clientes al proyecto Supabase existente.
--- No modifica ni borra la tabla ivory37_sync de Control Laboral.
--- Se puede ejecutar más de una vez sin borrar datos.
-
-create table if not exists public.gestion_clientes (
-  user_id uuid primary key references auth.users (id) on delete cascade,
-  payload jsonb not null default '{}'::jsonb,
-  updated_at timestamptz not null default now()
-);
-
-alter table public.gestion_clientes
-  add column if not exists payload jsonb not null default '{}'::jsonb;
-alter table public.gestion_clientes
-  add column if not exists updated_at timestamptz not null default now();
-alter table public.gestion_clientes enable row level security;
-
-revoke all on table public.gestion_clientes from public, anon, authenticated;
-grant select, insert, update on table public.gestion_clientes to authenticated;
-
-drop policy if exists "Users can read their own company data" on public.gestion_clientes;
-drop policy if exists "Users can create their own company data" on public.gestion_clientes;
-drop policy if exists "Users can update their own company data" on public.gestion_clientes;
-drop policy if exists "Users can read their own Gestión Clientes data" on public.gestion_clientes;
-drop policy if exists "Users can create their own Gestión Clientes data" on public.gestion_clientes;
-drop policy if exists "Users can update their own Gestión Clientes data" on public.gestion_clientes;
-
-create policy "Users can read their own Gestión Clientes data"
-  on public.gestion_clientes for select to authenticated
-  using ((select auth.uid()) = user_id);
-create policy "Users can create their own Gestión Clientes data"
-  on public.gestion_clientes for insert to authenticated
-  with check ((select auth.uid()) = user_id);
-create policy "Users can update their own Gestión Clientes data"
-  on public.gestion_clientes for update to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-
--- Actualiza la caché de esquema de PostgREST inmediatamente.
-notify pgrst, 'reload schema';
-
--- Enlaces individuales de presupuestos. Solo la función privada administra esta tabla.
-create table if not exists public.gestion_clientes_quote_shares (
-  id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references auth.users (id) on delete cascade,
-  quote_id text not null,
-  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
-  payload jsonb not null check (jsonb_typeof(payload) = 'object'),
-  expires_at timestamptz not null,
-  revoked_at timestamptz,
-  created_at timestamptz not null default now()
-);
-alter table public.gestion_clientes_quote_shares enable row level security;
-revoke all on table public.gestion_clientes_quote_shares from public, anon, authenticated;
-grant select, insert, update, delete on table public.gestion_clientes_quote_shares to service_role;
-create index if not exists gestion_clientes_quote_shares_owner_quote_idx
-  on public.gestion_clientes_quote_shares (owner_id, quote_id, created_at desc);
-notify pgrst, 'reload schema';`;
-
   function canUseCloudData(user) {
     if (!user || !user.id) return false;
     const owner = localStorage.getItem(app.KEY + '_owner');
@@ -111,43 +52,24 @@ notify pgrst, 'reload schema';`;
   }
 
   async function initCloud() {
-    const cfg = window.GESTION_CLIENTES_SUPABASE_CONFIG || {};
-    if (!window.supabase || !cfg.url || !cfg.publishableKey) {
+    const cfg = window.GESTION_CLIENTES_D1_CONFIG || {};
+    if (!window.createCloudAuth || !cfg.syncWorkerUrl) {
       app.cloudProblem = 'La conexión de nube no está configurada en esta instalación.';
       updateCloudPill('error');
       return;
     }
     try {
-      app.supa = window.supabase.createClient(cfg.url, cfg.publishableKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'gestion_clientes_auth_v1' } });
-      const { data: result } = await app.supa.auth.getSession();
+      app.cloudAuth = window.createCloudAuth(cfg.syncWorkerUrl, 'gestion_clientes_d1_session');
+      const { data: result } = await app.cloudAuth.getSession();
       app.cloudUser = result && result.session ? result.session.user : null;
       if (app.cloudUser) syncCloud(false);
       updateCloudPill();
     } catch (err) { console.warn('No se pudo iniciar la sincronización.', err); app.cloudProblem = cloudErrorMessage(err); updateCloudPill('error'); }
   }
   function cloudErrorMessage(error) {
-    const code = String(error && error.code || '').toLowerCase();
-    const message = String(error && error.message || error || '').toLowerCase();
-    if (code === 'pgrst205' || code === '42p01' || /could not find the table|relation .* does not exist/.test(message)) {
-      return 'Supabase no encuentra public.gestion_clientes. Descarga el SQL de esta app y ejecútalo una vez en el Editor SQL del proyecto; no modifica los datos de Control Laboral.';
-    }
-    if (/email_not_confirmed|email not confirmed|email confirmation/.test(code + ' ' + message)) {
-      return 'Confirma el correo que Supabase envió al crear la cuenta. Después inicia sesión con esos mismos datos.';
-    }
-    if (/invalid_credentials|invalid login credentials|invalid email or password/.test(code + ' ' + message)) {
-      return 'El correo o la contraseña no coinciden. Comprueba que usas la cuenta creada en el móvil y su contraseña de 6 caracteres.';
-    }
-    if (/weak_password|password.*(too short|at least|minimum)/.test(code + ' ' + message)) {
-      return 'Supabase rechazó la contraseña al crear la cuenta. Usa la contraseña de la cuenta existente para iniciar sesión.';
-    }
-    if (/failed to fetch|network|fetcherror|timeout/.test(code + ' ' + message)) {
-      return 'No se pudo conectar con Supabase. Comprueba internet e inténtalo de nuevo.';
-    }
-    if (/permission denied|row-level security|rls|42501/.test(code + ' ' + message)) {
-      return 'Supabase bloqueó el acceso a la tabla. Ejecuta el SQL de configuración para aplicar los permisos privados.';
-    }
-    return 'No se pudo conectar. ' + String(error && error.message || 'Comprueba el correo, la conexión y la configuración de Supabase.');
+    return String(error?.message || 'No se pudo conectar con D1.');
   }
+
   function updateCloudPill(state) {
     const pill = app.$('#sync-pill');
     if (!pill) return;
@@ -155,21 +77,45 @@ notify pgrst, 'reload schema';`;
     app.$('#sync-label').textContent = state === 'busy' ? 'Sincronizando…' : state === 'error' ? 'Error de sincronización' : app.cloudUser ? 'Nube conectada' : 'Guardado en este dispositivo';
   }
   let cloudRowCache;
-  async function readCloudRow(userId) {
-    if (cloudRowCache?.userId === userId && cloudRowCache.row?.updated_at) {
-      const probe = await app.supa.from(CLOUD_TABLE).select('updated_at').eq('user_id', userId).maybeSingle();
-      if (probe.error) throw probe.error;
-      if (!probe.data) { cloudRowCache = undefined; return { data: null }; }
-      if (probe.data.updated_at === cloudRowCache.row.updated_at) return { data: cloudRowCache.row };
+  async function requestCloudRow(userId, known, change) {
+    const { data, error } = await app.cloudAuth.getSession();
+    if (error) throw error;
+    if (!data.session && app.cloudUser?.id === userId) {
+      app.cloudUser = null;
+      throw new Error('La sesión ha caducado. Vuelve a iniciar sesión.');
     }
-    const result = await app.supa.from(CLOUD_TABLE).select('payload,updated_at').eq('user_id', userId).maybeSingle();
-    if (result.error) throw result.error;
+    if (data.session?.user.id !== userId) throw new Error(accountMismatch);
+    const url = new URL(window.GESTION_CLIENTES_D1_CONFIG.syncWorkerUrl);
+    if (known) url.searchParams.set('known', known);
+    const headers = { Authorization: 'Bearer ' + data.session.access_token };
+    if (change) headers['Content-Type'] = 'application/json';
+    const response = await fetch(url, {
+      method: change ? 'POST' : 'GET', headers, body: change && JSON.stringify(change)
+    });
+    if (response.status === 401 && app.cloudUser?.id === userId) {
+      await app.cloudAuth.signOut();
+      if (app.cloudUser?.id === userId) app.cloudUser = null;
+    }
+    if (response.status === 409) {
+      const error = new Error('La nube cambió durante la sincronización; se volverá a comparar antes de guardar.');
+      error.code = 'GC_SYNC_RACE';
+      throw error;
+    }
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'D1 no pudo sincronizar los datos.');
+    return result;
+  }
+
+  async function readCloudRow(userId) {
+    const cached = cloudRowCache?.userId === userId ? cloudRowCache.row : null;
+    const result = await requestCloudRow(userId, cached?.updated_at);
+    if (result.unchanged) return { data: cached };
     cloudRowCache = { userId, row: result.data };
     return result;
   }
 
   async function syncCloud(force) {
-    if (!app.supa || !app.cloudUser || !navigator.onLine) return;
+    if (!app.cloudAuth || !app.cloudUser || !navigator.onLine) return;
     if (app.cloudBusy) {
       app.cloudSyncPending = true;
       app.cloudSyncPendingForce = app.cloudSyncPendingForce || !!force;
@@ -199,36 +145,14 @@ notify pgrst, 'reload schema';`;
       const payload = app.clone(app.data);
       await app.prepareCloudAttachments(payload, user);
       if (app.cloudUser !== user) return;
-      const previousRemoteTime = result.data && Date.parse(result.data.updated_at);
-      const remoteUpdatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousRemoteTime) ? previousRemoteTime + 1 : 0)).toISOString();
       let saveResult;
-      if (result.data && !shouldReplaceRemote && app.CORE.stableStringify(payload) === app.CORE.stableStringify(result.data.payload)) {
-        // The cloud copy already matches the merged local state.
-      } else if (result.data) {
-        saveResult = await app.supa.from(CLOUD_TABLE).update({ payload, updated_at: remoteUpdatedAt })
-          .eq('user_id', user.id).eq('updated_at', result.data.updated_at).select('updated_at').maybeSingle();
-        if (saveResult.error) throw saveResult.error;
-        if (!saveResult.data) {
-          const raceError = new Error('La nube cambió durante la sincronización; se volverá a comparar antes de guardar.');
-          raceError.code = 'GC_SYNC_RACE';
-          throw raceError;
-        }
-      } else {
-        saveResult = await app.supa.from(CLOUD_TABLE).insert({ user_id: user.id, payload, updated_at: remoteUpdatedAt }).select('updated_at').maybeSingle();
-        if (saveResult.error) {
-          if (String(saveResult.error.code || '') === '23505') {
-            const raceError = new Error('La nube se creó durante la sincronización; se volverá a comparar antes de guardar.');
-            raceError.code = 'GC_SYNC_RACE';
-            throw raceError;
-          }
-          throw saveResult.error;
-        }
-        if (!saveResult.data) throw new Error('Supabase no confirmó la escritura de datos.');
+      if (!result.data || shouldReplaceRemote || app.CORE.stableStringify(payload) !== app.CORE.stableStringify(result.data.payload)) {
+        saveResult = await requestCloudRow(user.id, null, { payload, previous: result.data?.updated_at ?? null });
+        if (!saveResult.data) throw new Error('D1 no confirmó la escritura de datos.');
       }
       if (app.cloudUser !== user) return;
       if (saveResult?.data) cloudRowCache = { userId: user.id, row: { payload, updated_at: saveResult.data.updated_at } };
       app.cloudProblem = '';
-      app.cloudSetupRequired = false;
       app.cloudRaceRetryCount = 0;
       if (shouldReplaceRemote) {
         app.replaceCloudOnNextSync = false;
@@ -263,7 +187,6 @@ notify pgrst, 'reload schema';`;
       } else {
         app.cloudRaceRetryCount = 0;
         app.cloudProblem = syncRace ? 'La nube siguió cambiando durante varios intentos. Tus datos locales siguen guardados; pulsa Sincronizar ahora para volver a intentarlo.' : cloudErrorMessage(err);
-        app.cloudSetupRequired = code === 'pgrst205' || code === '42p01' || /could not find the table|relation .* does not exist/i.test(String(err && err.message || ''));
         updateCloudPill('error');
         if (force) app.toast(app.cloudProblem, 'bad');
       }
@@ -273,7 +196,7 @@ notify pgrst, 'reload schema';`;
       }
     } finally {
       app.cloudBusy = false;
-      if (app.cloudSyncPending && app.supa && app.cloudUser && navigator.onLine) {
+      if (app.cloudSyncPending && app.cloudAuth && app.cloudUser && navigator.onLine) {
         const pendingForce = app.cloudSyncPendingForce;
         app.cloudSyncPending = false;
         app.cloudSyncPendingForce = false;
@@ -313,7 +236,7 @@ notify pgrst, 'reload schema';`;
   }
 
   async function cloudLogin(form, mode) {
-    if (!app.supa) { app.cloudProblem = 'No está disponible el cliente de nube. Recarga la app y comprueba la conexión.'; app.render(); return app.toast(app.cloudProblem, 'bad'); }
+    if (!app.cloudAuth) { app.cloudProblem = 'No está disponible el cliente de nube. Recarga la app y comprueba la conexión.'; app.render(); return app.toast(app.cloudProblem, 'bad'); }
     try {
       const fd = new FormData(form);
       const email = String(fd.get('email') || '').trim();
@@ -321,27 +244,19 @@ notify pgrst, 'reload schema';`;
       const passwordInput = form.elements.namedItem('password');
       if (passwordInput) passwordInput.value = '';
       app.cloudEmailDraft = email;
-      const result = mode === 'signup'
-        ? await app.supa.auth.signUp({ email, password })
-        : await app.supa.auth.signInWithPassword({ email, password });
-      if (result.error) {
-        app.cloudProblem = cloudErrorMessage(result.error);
-        app.render();
-        return app.toast(app.cloudProblem, 'bad');
+      if (mode === 'send-code') {
+        await app.cloudAuth.sendCode(email);
+        app.toast('Revisa tu correo. Introduce el código y una contraseña de al menos 14 caracteres.', 'good');
+        return;
       }
-      if (!result.data.session && mode === 'signup') {
-        app.cloudUser = null;
-        app.cloudProblem = 'Cuenta creada. Confirma el correo que Supabase envió antes de iniciar sesión.';
-        updateCloudPill();
-        app.render();
-        return app.toast(app.cloudProblem, 'good');
-      }
-      if (!result.data.session) {
-        app.cloudUser = null;
-        app.cloudProblem = 'Supabase no devolvió una sesión. Confirma el correo de la cuenta y vuelve a intentarlo.';
-        app.render();
-        return app.toast(app.cloudProblem, 'bad');
-      }
+      const codeInput = form.elements.namedItem('code');
+      const code = String(fd.get('code') || '').trim();
+      if (codeInput) codeInput.value = '';
+      if (mode === 'verify' && (password.length < 14 || !code)) throw new Error('Introduce el código y una contraseña de al menos 14 caracteres.');
+      const result = mode === 'verify'
+        ? await app.cloudAuth.confirmEmail({ email, password, code })
+        : await app.cloudAuth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
       app.cloudProblem = '';
       app.cloudUser = result.data && result.data.user ? result.data.user : null;
       updateCloudPill();
@@ -350,11 +265,10 @@ notify pgrst, 'reload schema';`;
     } catch (err) { app.cloudProblem = cloudErrorMessage(err); app.render(); app.toast(app.cloudProblem, 'bad'); }
   }
   async function cloudLogout() {
-    if (app.supa) {
-      const result = await app.supa.auth.signOut({ scope: 'local' });
-      if (result.error) return app.toast(cloudErrorMessage(result.error), 'bad');
-    }
-    app.cloudUser = null; app.cloudProblem = ''; updateCloudPill(); app.render(); app.toast('Sesión cerrada. Tus datos locales siguen disponibles.');
+    app.cloudUser = null; app.cloudProblem = ''; updateCloudPill(); app.render();
+    const result = await app.cloudAuth?.signOut();
+    if (result?.error) app.toast('Sesión local cerrada. No se pudo revocar la sesión remota.', 'bad');
+    else app.toast('Sesión cerrada. Tus datos locales siguen disponibles.');
   }
 
   function handleNubeAction(action, target) {
@@ -364,7 +278,6 @@ notify pgrst, 'reload schema';`;
       app.download('gestion-clientes-conflictos-' + app.today + '.json', JSON.stringify(content, null, 2), 'application/json').then(saved => app.toast(saved ? 'Versiones en conflicto guardadas.' : 'No se guardó el archivo de conflictos.', saved ? 'good' : 'bad'));
       return true;
     }
-    if (action === 'cloud-setup') { app.download('gestion-clientes-supabase-setup.sql', CLOUD_SETUP_SQL, 'text/plain;charset=utf-8').then(saved => app.toast(saved ? 'SQL de Gestión Clientes guardado. Revísalo antes de ejecutarlo.' : 'No se guardó el archivo SQL.', saved ? 'good' : 'bad')); return true; }
     if (action === 'cloud-sync') { syncCloud(true); return true; }
     if (action === 'cloud-logout') { cloudLogout(); return true; }
     return false;

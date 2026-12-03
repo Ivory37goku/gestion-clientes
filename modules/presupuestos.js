@@ -617,8 +617,8 @@
   }
 
   async function invokeQuoteWorker(body) {
-    const config = window.GESTION_CLIENTES_SUPABASE_CONFIG || {};
-    const sessionResult = await app.supa.auth.getSession();
+    const config = window.GESTION_CLIENTES_D1_CONFIG || {};
+    const sessionResult = await app.cloudAuth.getSession();
     const token = sessionResult.data?.session?.access_token;
     if (!token || !config.quoteWorkerUrl) throw new Error('Sesión o Worker no disponible.');
     const response = await fetch(config.quoteWorkerUrl, {
@@ -634,7 +634,7 @@
 
   async function loadQuoteResponses(root, quoteId) {
     const panel = app.$('[data-quote-responses]', root);
-    if (!app.supa || !app.cloudUser || !app.canUseCloudData(app.cloudUser)) return;
+    if (!app.cloudAuth || !app.cloudUser || !app.canUseCloudData(app.cloudUser)) return;
     panel.textContent = 'Consultando respuestas…';
     try {
       const result = await invokeQuoteWorker({ action: 'responses', quoteId });
@@ -662,7 +662,7 @@
     const quote = app.data.quotes.find(row => row.id === quoteId);
     if (!quote) return app.toast('No se encontró el presupuesto para compartir.', 'bad');
     const client = app.data.clients.find(row => row.id === quote.clientId);
-    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal quote-share-modal" data-quote-id="' + app.esc(quoteId) + '" role="dialog" aria-modal="true" aria-labelledby="quote-share-title"><div class="modal-head"><h2 id="quote-share-title">Compartir propuesta con el cliente</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body"><div class="share-proposal-intro"><span class="share-proposal-icon">▤</span><div><strong>' + app.esc(quote.title || 'Propuesta de trabajo') + '</strong><p>' + app.esc((client && (client.name || client.company) || 'Cliente') + (quote.number ? ' · ' + quote.number : '') + ' · Total ' + app.money(app.total(quote))) + '</p></div></div><div class="field"><label for="portal-share-language">Idioma inicial</label><select id="portal-share-language"><option value="es" selected>Español</option><option value="en">English</option><option value="de">Deutsch</option></select></div><p class="share-link-note">El enlace seguro muestra solo la propuesta y los datos de contacto de tu empresa. No incluye notas internas ni costes. Caduca en 90 días y puedes revocarlo cuando quieras. Necesitas iniciar sesión y tener activada la función privada de Supabase.</p><div class="field share-link-field"><label for="portal-share-url">Enlace de la propuesta</label><input id="portal-share-url" type="url" readonly placeholder="Crea un enlace seguro para compartir"></div><div class="share-proposal-actions"><button type="button" class="btn btn-primary" data-action="create-quote-link">Crear enlace seguro · 90 días</button><button type="button" class="btn" data-action="copy-quote-link" disabled>Copiar enlace</button><a class="btn" id="portal-share-preview" href="#" target="_blank" rel="noopener" hidden>Vista previa</a><a class="btn" id="portal-share-whatsapp" href="#" target="_blank" rel="noopener" hidden>Preparar WhatsApp</a><a class="btn" id="portal-share-email" href="#" hidden>Preparar correo</a></div><p class="modal-note" id="quote-share-status"></p><div class="quote-share-existing"><h3>Enlaces de este presupuesto</h3>' + renderQuoteShareRecords(quote) + '</div><section><h3>Respuestas del cliente</h3><div data-quote-responses aria-live="polite">Inicia sesión para consultar las respuestas.</div></section><p class="modal-note">WhatsApp y correo se preparan para que revises el mensaje y lo envíes tú. No se envía nada automáticamente.</p></div></section></div>';
+    const modal = '<div class="modal-backdrop" data-action="backdrop"><section class="modal quote-share-modal" data-quote-id="' + app.esc(quoteId) + '" role="dialog" aria-modal="true" aria-labelledby="quote-share-title"><div class="modal-head"><h2 id="quote-share-title">Compartir propuesta con el cliente</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body"><div class="share-proposal-intro"><span class="share-proposal-icon">▤</span><div><strong>' + app.esc(quote.title || 'Propuesta de trabajo') + '</strong><p>' + app.esc((client && (client.name || client.company) || 'Cliente') + (quote.number ? ' · ' + quote.number : '') + ' · Total ' + app.money(app.total(quote))) + '</p></div></div><div class="field"><label for="portal-share-language">Idioma inicial</label><select id="portal-share-language"><option value="es" selected>Español</option><option value="en">English</option><option value="de">Deutsch</option></select></div><p class="share-link-note">El enlace seguro muestra solo la propuesta y los datos de contacto de tu empresa. No incluye notas internas ni costes. Caduca en 90 días y puedes revocarlo cuando quieras. Inicia sesión para gestionarlo.</p><div class="field share-link-field"><label for="portal-share-url">Enlace de la propuesta</label><input id="portal-share-url" type="url" readonly placeholder="Crea un enlace seguro para compartir"></div><div class="share-proposal-actions"><button type="button" class="btn btn-primary" data-action="create-quote-link">Crear enlace seguro · 90 días</button><button type="button" class="btn" data-action="copy-quote-link" disabled>Copiar enlace</button><a class="btn" id="portal-share-preview" href="#" target="_blank" rel="noopener" hidden>Vista previa</a><a class="btn" id="portal-share-whatsapp" href="#" target="_blank" rel="noopener" hidden>Preparar WhatsApp</a><a class="btn" id="portal-share-email" href="#" hidden>Preparar correo</a></div><p class="modal-note" id="quote-share-status"></p><div class="quote-share-existing"><h3>Enlaces de este presupuesto</h3>' + renderQuoteShareRecords(quote) + '</div><section><h3>Respuestas del cliente</h3><div data-quote-responses aria-live="polite">Inicia sesión para consultar las respuestas.</div></section><p class="modal-note">WhatsApp y correo se preparan para que revises el mensaje y lo envíes tú. No se envía nada automáticamente.</p></div></section></div>';
     const modalRoot = app.$('#modal-root');
     modalRoot.innerHTML = modal;
     updateQuoteShareModal('es');
@@ -673,7 +673,7 @@
     const root = app.$('.quote-share-modal', app.$('#modal-root'));
     const quote = root && app.data.quotes.find(row => row.id === root.dataset.quoteId);
     if (!quote) return;
-    if (!app.supa || !app.cloudUser) return app.toast('Inicia sesión en la sincronización privada para crear un enlace revocable.', 'bad');
+    if (!app.cloudAuth || !app.cloudUser) return app.toast('Inicia sesión en la sincronización privada para crear un enlace revocable.', 'bad');
     if (!app.canUseCloudData(app.cloudUser)) return app.toast(app.accountMismatch, 'bad');
     const button = app.$('[data-action="create-quote-link"]', root);
     if (button) { button.disabled = true; button.textContent = 'Creando enlace…'; }
@@ -702,7 +702,7 @@
   }
 
   async function revokeQuoteShare(quoteId, shareId) {
-    if (!app.supa || !app.cloudUser) return app.toast('Inicia sesión para revocar este enlace.', 'bad');
+    if (!app.cloudAuth || !app.cloudUser) return app.toast('Inicia sesión para revocar este enlace.', 'bad');
     if (!app.canUseCloudData(app.cloudUser)) return app.toast(app.accountMismatch, 'bad');
     const quote = app.data.quotes.find(row => row.id === quoteId);
     const share = quote && (quote.secureShares || []).find(row => row.id === shareId);

@@ -58,7 +58,7 @@
     </main>
   </div>
   <script src="./core.js?v=1.0.57-sync"></script>
-  <script src="./supabase-config.js"></script>
+  <script src="./cloud-config.js"></script>
   <script>
     (function () {
       'use strict';
@@ -129,7 +129,7 @@
         const params=new URLSearchParams(location.search);
         const token=params.get('share');
         if(!token) return decodePayload();
-        const config=window.GESTION_CLIENTES_SUPABASE_CONFIG||{};
+        const config=window.GESTION_CLIENTES_D1_CONFIG||{};
         if(!config.quoteWorkerUrl) throw new Error('sharing unavailable');
         const endpoint=config.quoteWorkerUrl;
         const response=await fetch(endpoint+'?token='+encodeURIComponent(token),{method:'GET',headers:{},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});

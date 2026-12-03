@@ -24,17 +24,29 @@
     return /^[a-zA-Z0-9+/]+={0,2}$/.test(attachment.content || '') ? 'data:' + attachment.type + ';base64,' + attachment.content : '';
   }
 
-  const DOCUMENT_BUCKET = 'gestion-clientes-documentos';
+  async function attachmentRequest(user, path, bytes) {
+    const { data, error } = await app.cloudAuth.getSession();
+    if (error) throw error;
+    if (app.cloudUser !== user || data.session?.user.id !== user.id) throw new Error(app.accountMismatch);
+    const url = new URL('./attachments', window.GESTION_CLIENTES_D1_CONFIG.syncWorkerUrl);
+    url.searchParams.set('file', path.slice(user.id.length + 1));
+    const result = await fetch(url, {
+      method: bytes ? 'POST' : 'GET',
+      headers: { Authorization: 'Bearer ' + data.session.access_token },
+      body: bytes
+    });
+    if (app.cloudUser !== user) throw new Error(app.accountMismatch);
+    if (!result.ok) throw new Error('D1 no pudo recuperar o guardar el adjunto.');
+    return result;
+  }
 
   async function attachmentContent(attachment) {
     if (attachment.content) return attachment.content;
-    if (!attachment.path || !app.supa || !app.cloudUser || !app.canUseCloudData(app.cloudUser)
+    if (!attachment.path || !app.cloudAuth || !app.cloudUser || !app.canUseCloudData(app.cloudUser)
       || !attachment.path.startsWith(app.cloudUser.id + '/')) throw new Error('El adjunto necesita la conexión de su cuenta original.');
     const user = app.cloudUser;
-    const result = await app.supa.storage.from(DOCUMENT_BUCKET).download(attachment.path);
-    if (app.cloudUser !== user) throw new Error(app.accountMismatch);
-    if (result.error) throw result.error;
-    return app.toBase64Utf8(new Uint8Array(await result.data.arrayBuffer()));
+    const result = await attachmentRequest(user, attachment.path);
+    return app.toBase64Utf8(new Uint8Array(await result.arrayBuffer()));
   }
 
   async function prepareCloudAttachments(payload, user) {
@@ -49,8 +61,7 @@
           const kind = file.type.split('/').pop();
           const path = user.id + '/' + hash + '.' + kind;
           if (app.cloudUser !== user) return;
-          const result = await app.supa.storage.from(DOCUMENT_BUCKET).upload(path, bytes, { contentType: file.type, upsert: true });
-          if (result.error) throw result.error;
+          await attachmentRequest(user, path, bytes);
           const current = app.data.documents.find(row => row.id === document.id)?.attachment;
           if (current?.content === file.content && current.type === file.type) current.path = path;
           file.path = path;

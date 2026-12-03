@@ -2,7 +2,7 @@
 
 CRM y panel de operaciones para gestionar leads, clientes, instalaciones, presupuestos y facturas desde una sola aplicación. Está pensado para el trabajo diario de una empresa instaladora, con herramientas específicas para proyectos fotovoltaicos y la operativa fiscal de Canarias.
 
-Gestión Clientes es un proyecto independiente de **Control Laboral**. Puede compartir el acceso a Supabase, pero guarda sus registros en `public.gestion_clientes`, separado de los datos de la otra aplicación.
+Gestión Clientes comparte el acceso con **Control Laboral**. Cada aplicación sincroniza sus registros en su propia tabla privada en Cloudflare D1.
 
 ## Descarga e instalación
 
@@ -75,26 +75,11 @@ Las capturas usan datos ficticios para enseñar la interfaz.
 
 ## Sincronización privada
 
-En **Ajustes → Datos y nube**, inicia sesión con la misma cuenta que usas en Control Laboral. Ejecuta una vez el archivo SQL que proporciona la app para crear la tabla privada `public.gestion_clientes` en tu proyecto Supabase.
+En **Ajustes → Datos y nube**, solicita un código de verificación, abre el correo y escribe el código junto con una contraseña nueva. Después podrás iniciar sesión con la misma cuenta en Gestión Clientes y Control Laboral. El almacenamiento local y las copias JSON también funcionan sin iniciar sesión.
 
-La tabla pertenece solo a Gestión Clientes. No sustituye ni modifica `public.ivory37_sync`. Si no hay conexión o no usas una cuenta, los datos siguen guardándose localmente y puedes moverlos mediante una copia JSON.
+El Worker comprueba la sesión y guarda los registros de Gestión Clientes en `gestion_clientes`. Los adjuntos privados se guardan en la misma base D1. Los enlaces de presupuesto se consultan con su token y el propietario puede revocarlos.
 
-Para que las invitaciones y confirmaciones de Supabase regresen a la app, añade la dirección de GitHub Pages a **Authentication → URL Configuration** del proyecto.
-
-### Enlaces de propuesta revocables
-
-El archivo `supabase-setup.sql` y la migración `supabase/migrations/` crean `public.gestion_clientes_quote_shares` con RLS activado y sin permisos para `anon` ni `authenticated`. Solo la Edge Function utiliza `service_role`; el secreto se queda en Supabase y no está en la aplicación web. La función devuelve un presupuesto concreto solo si el token existe, no ha caducado y no se ha revocado. Las acciones de crear y revocar verifican la sesión del usuario y limitan a 30 enlaces activos por presupuesto.
-
-Estos pasos son de despliegue y no se ejecutaron durante la auditoría local:
-
-```powershell
-npx supabase login
-npx supabase link --project-ref <referencia-del-proyecto>
-npx supabase db push
-npx supabase functions deploy quote-share --project-ref <referencia-del-proyecto>
-```
-
-Usa el archivo SQL de **Ajustes → Datos y nube** o aplica la migración; no hace falta ejecutar ambos. Revisa los cambios y el proyecto destino antes de correr `db push`. La función se configura con `verify_jwt = false` para permitir la lectura pública por token, pero valida por sí misma el JWT de cualquier solicitud de administración.
+El despliegue y la comprobación de la migración están documentados en [Cloudflare](cloudflare/README.md).
 
 ### Alcance de cifras y ubicación
 
@@ -136,18 +121,17 @@ Las pruebas de regresión locales se ejecutan con `npm test`. `npm audit` compru
 | `index.html`, `app.js`, `styles.css` | Aplicación web y PWA |
 | `core.js` | Validación de copias, fechas, importación fiscal y sincronización |
 | `cliente.html` | Página pública de las propuestas compartidas |
-| `supabase-config.js` | Configuración de conexión a Supabase; no contiene contraseñas de usuarios |
+| `cloud-config.js` | URLs públicas del Worker de Cloudflare |
 | `android-app/` | Contenedor Android y proceso de sincronización de recursos web |
 | `desktop/` | Aplicación Windows con Electron |
-| `supabase/functions/quote-share/` | Backend de enlaces revocables para presupuestos |
-| `supabase/migrations/` | Migración aditiva de la tabla de enlaces |
+| `cloudflare/` | Worker de acceso, sincronización, adjuntos y enlaces de presupuestos |
 | `downloads/` | APK Android de descarga directa |
 | `screenshots/` | Capturas reales de la interfaz incluidas en este README |
 | `.github/workflows/` | Publicación de Pages y compilaciones Android y Windows |
 
 ## Tecnologías
 
-PWA con HTML, CSS y JavaScript, almacenamiento local, service worker y sincronización opcional mediante Supabase. Android se empaqueta con WebView y la aplicación de escritorio con Electron.
+PWA con HTML, CSS y JavaScript, almacenamiento local, service worker y sincronización opcional mediante Cloudflare D1. Android se empaqueta con WebView y la aplicación de escritorio con Electron.
 
 ### Dónde editar cada parte
 

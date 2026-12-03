@@ -6,12 +6,12 @@ def webAppRoot = rootProject.projectDir.parentFile
 def webAssetsDir = layout.buildDirectory.dir('generated/webAssets').get().asFile
 def syncWebAssets = tasks.register('syncWebAssets', Sync) {
     from(webAppRoot) {
-        include 'index.html', 'cliente.html', 'privacidad-whatsapp.html', 'core.js', 'delivery.js', 'app.js', 'styles.css', 'manifest.json', 'sw.js', 'supabase-config.js', 'modules/*.js'
+        include 'index.html', 'cliente.html', 'privacidad-whatsapp.html', 'core.js', 'delivery.js', 'app.js', 'styles.css', 'manifest.json', 'sw.js', 'cloud-config.js', 'modules/*.js'
         include 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'brand-icon.svg'
     }
     from(new File(webAppRoot, 'vendor')) {
         into 'vendor'
-        include 'supabase.js', 'SUPABASE-LICENSE.txt', 'pdf-lib.min.js', 'PDF-LIB-LICENSE.txt'
+        include 'cloud-auth.js', 'pdf-lib.min.js', 'PDF-LIB-LICENSE.txt'
     }
     into webAssetsDir
 }
@@ -45,8 +45,8 @@ android {
         applicationId 'com.ivory37.gestionclientes'
         minSdk 24
         targetSdk 34
-        versionCode 58
-        versionName '1.0.58'
+        versionCode 59
+        versionName '1.0.59'
     }
 
     buildTypes {
