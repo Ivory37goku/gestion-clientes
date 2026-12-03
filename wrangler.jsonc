@@ -1,13 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "gestion-clientes-api",
+  "name": "ivory37-d1-api",
+  "account_id": "a5830b30dba5529016e4fbda6d62d12b",
   "main": "cloudflare/worker.mjs",
   "compatibility_date": "2026-12-02",
   "workers_dev": true,
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "gestion-clientes-pruebas",
+      "database_name": "gestion-clientes",
       "database_id": "0347ac50-5271-49d2-af0f-50850743b939",
       "migrations_dir": "cloudflare/migrations"
     },

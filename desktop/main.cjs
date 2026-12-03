@@ -13,7 +13,7 @@ const HOSTED_PREFIX = '/gestion-clientes/';
 const HOSTED_URL = 'https://' + HOSTED_HOST + HOSTED_PREFIX;
 
 // Mantén el identificador que Electron añade al User-Agent en ASCII. Algunos
-// servidores (incluido el almacenamiento de sesiones de Supabase) interpretan
+// servidores interpretan
 // las cabeceras HTTP con UTF-8 estricto y rechazan la "ó" de "Gestión".
 app.setName(APP_INTERNAL_NAME);
 app.userAgentFallback = String(app.userAgentFallback || '').replace(/[^\x20-\x7E]/g, '?');

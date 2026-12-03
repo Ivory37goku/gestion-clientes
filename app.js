@@ -140,8 +140,6 @@
     set cloudRaceRetryCount(value) { cloudRaceRetryCount = value; },
     get cloudRefreshPending() { return cloudRefreshPending; },
     set cloudRefreshPending(value) { cloudRefreshPending = value; },
-    get cloudSetupRequired() { return cloudSetupRequired; },
-    set cloudSetupRequired(value) { cloudSetupRequired = value; },
     get cloudSyncPending() { return cloudSyncPending; },
     set cloudSyncPending(value) { cloudSyncPending = value; },
     get cloudSyncPendingForce() { return cloudSyncPendingForce; },
@@ -218,8 +216,8 @@
     get solarNumber() { return solarNumber; },
     get STATUS() { return STATUS; },
     get storageRecoveryRequired() { return storageRecoveryRequired; },
-    get supa() { return supa; },
-    set supa(value) { supa = value; },
+    get cloudAuth() { return cloudAuth; },
+    set cloudAuth(value) { cloudAuth = value; },
     get syncLinkedFields() { return syncLinkedFields; },
     get syncQuoteRelatedData() { return syncQuoteRelatedData; },
     get taxAmount() { return taxAmount; },
@@ -376,10 +374,9 @@
   let view = storageRecoveryRequired ? 'settings' : (new URLSearchParams(location.search).get('recordatorios') === '1' ? 'myday' : 'dashboard');
   let searchText = '';
   let filterValue = 'all';
-  let supa = null;
+  let cloudAuth = null;
   let cloudUser = null;
   let cloudProblem = '';
-  let cloudSetupRequired = false;
   let cloudEmailDraft = '';
   let syncTimer = null;
   let cloudBusy = false;
@@ -887,17 +884,11 @@
       const list = data.team.length ? '<div class="list">' + data.team.map(x => row(x.name, [x.role, x.email, x.phone].filter(Boolean).join(' · '), x.active === false ? 'Inactivo' : 'Activo', '<div class="row-actions"><button class="tiny-btn" data-action="edit" data-type="team" data-id="' + esc(x.id) + '">Editar</button><button class="tiny-btn danger" data-action="delete" data-type="team" data-id="' + esc(x.id) + '">Eliminar</button></div>', '', x.id, 'team')).join('') + '</div>' : empty('Añade a tu equipo', 'Después podrás asignar responsables a las obras y tareas.', 'team', 'Añadir persona');
       return header('PERSONAS', 'Ajustes', 'Organiza responsables y asignaciones.') + nav + card('Equipo', list, 'Personas que pueden aparecer como responsables', newBtn('team', 'Añadir persona'));
     }
-    const cloudConfig = window.GESTION_CLIENTES_SUPABASE_CONFIG || {};
-    let projectRef = '';
-    try { projectRef = new URL(cloudConfig.url || '').hostname.split('.')[0]; } catch (_) {}
-    const sqlEditorUrl = projectRef ? 'https://supabase.com/dashboard/project/' + encodeURIComponent(projectRef) + '/sql/new' : 'https://supabase.com/dashboard';
-    const setupActions = '<div class="cloud-setup-actions"><button type="button" class="btn btn-sm" data-action="cloud-setup">Descargar SQL de Gestión Clientes</button><a class="btn btn-sm" href="' + esc(sqlEditorUrl) + '" target="_blank" rel="noopener">Abrir Editor SQL ↗</a></div>';
-    const cloudWarning = cloudProblem ? '<div class="cloud-alert" role="alert"><strong>Hay que revisar la conexión</strong><p>' + esc(cloudProblem) + '</p>' + (cloudSetupRequired ? setupActions : '') + '</div>' : '';
-    const cloudSetupHelp = !cloudUser && !cloudProblem ? '<div class="cloud-setup-help"><strong>Prepara esta app en el proyecto compartido</strong><ol><li>Usa el mismo correo y contraseña que en Control Laboral.</li><li>Ejecuta el SQL de Gestión Clientes una vez; crea únicamente sus tablas privadas y recarga la caché del esquema.</li><li>Confirma el correo si Supabase te lo solicita.</li><li>Para enlaces de presupuesto revocables, despliega la Edge Function quote-share siguiendo el README de la app.</li></ol>' + setupActions + '</div>' : '';
+    const cloudWarning = cloudProblem ? '<div class="cloud-alert" role="alert"><p>' + esc(cloudProblem) + '</p></div>' : '';
     const cloudPanel = '<div class="card"><div class="card-head"><div><h2>Sincronización privada</h2><p>La cuenta sirve en ambas apps; cada una conserva sus datos en una tabla independiente.</p></div><span class="badge ' + (cloudProblem ? 'yellow' : cloudUser ? 'green' : '') + '">' + esc(cloudUser ? cloudUser.email : cloudProblem ? 'Requiere atención' : 'Desconectado') + '</span></div>' + cloudWarning +
       (cloudUser ? '<p class="modal-note">Los cambios se sincronizan en segundo plano cuando hay conexión. Las copias locales siguen disponibles sin internet.</p><div class="head-actions"><button class="btn btn-primary" data-action="cloud-sync">Sincronizar ahora</button><button class="btn" data-action="cloud-logout">Cerrar sesión</button></div>' :
-        '<p class="modal-note">El almacenamiento y las copias JSON funcionan sin cuenta. Para sincronizar entre móvil y ordenador, inicia sesión con la misma cuenta en las dos aplicaciones.</p><form id="cloud-form"><div class="fields"><div class="field"><label for="cloud-email">Correo</label><input id="cloud-email" name="email" type="email" value="' + esc(cloudEmailDraft) + '" autocomplete="username" required></div><div class="field"><label for="cloud-password">Contraseña</label><input id="cloud-password" name="password" type="password" autocomplete="current-password" minlength="6" required><span class="hint">El acceso admite la contraseña de 6 caracteres que ya creaste.</span></div></div><div class="head-actions" style="margin-top:12px"><button class="btn btn-primary" type="submit" data-cloud-mode="login">Iniciar sesión</button><button class="btn" type="submit" data-cloud-mode="signup">Crear cuenta</button></div></form>') +
-      cloudSetupHelp + '</div>';
+        '<p class="modal-note">El almacenamiento y las copias JSON funcionan sin cuenta. Para sincronizar entre móvil y ordenador, inicia sesión con la misma cuenta en las dos aplicaciones.</p><form id="cloud-form"><div class="fields"><div class="field"><label for="cloud-email">Correo</label><input id="cloud-email" name="email" type="email" value="' + esc(cloudEmailDraft) + '" autocomplete="username" required></div><div class="field"><label for="cloud-password">Contraseña</label><input id="cloud-password" name="password" type="password" autocomplete="current-password" maxlength="256"><span class="hint">Usa al menos 14 caracteres al crear o restablecer tu contraseña.</span></div><div class="field"><label for="cloud-code">Código de verificación</label><input id="cloud-code" name="code" type="password" maxlength="64" autocomplete="one-time-code"></div></div><div class="head-actions" style="margin-top:12px"><button class="btn btn-primary" type="submit" data-cloud-mode="login">Iniciar sesión</button><button class="btn" type="submit" data-cloud-mode="send-code">Enviar código</button><button class="btn" type="submit" data-cloud-mode="verify">Verificar correo y guardar contraseña</button></div></form>') +
+       '</div>';
     const recoveryAlert = storageRecoveryRequired ? '<div class="cloud-alert" role="alert"><strong>No guardes cambios todavía</strong><p>Los datos locales no se pudieron leer. Se conservaron sin sobrescribirlos. Restaura una copia JSON válida para recuperar el uso normal de la app.</p></div>' : '';
     const cloudReplaceAlert = replaceCloudOnNextSync ? '<div class="cloud-alert" role="status"><strong>Restauración pendiente de sincronizar</strong><p>La próxima sincronización sustituirá la copia de nube con el respaldo que acabas de restaurar.</p></div>' : '';
     const dataPanel = '<div class="card"><div class="card-head"><div><h2>Copias y exportaciones</h2><p>Conserva tus datos o llévalos a otra instalación.</p></div></div>' + recoveryAlert + cloudReplaceAlert + '<div class="head-actions"><button class="btn btn-primary" data-action="backup"' + (storageRecoveryRequired ? ' disabled' : '') + '>Descargar copia JSON</button><button class="btn" data-action="restore">Restaurar copia</button><button class="btn" data-action="export-all"' + (storageRecoveryRequired ? ' disabled' : '') + '>Exportar registros CSV</button><input id="restore-input" type="file" accept="application/json,.json" hidden></div><p class="modal-note" style="margin-top:12px">La copia JSON incluye todos los registros, relaciones, configuración e historial de cobros. Antes de restaurar se descarga una copia del estado actual.</p></div>';

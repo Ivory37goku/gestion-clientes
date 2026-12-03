@@ -1,3 +1,5 @@
+import { authRequest, sessionUser } from './accounts.mjs';
+
 const proposalPath = '/api/quote-share';
 const attachmentPath = '/api/sync/attachments';
 const maxAttachmentBytes = 2 * 1024 * 1024;
@@ -7,8 +9,6 @@ const syncTables = new Map([
 ]);
 const maxBodyBytes = 192_000;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
-const supabaseUrl = 'https://vpdpketyattbmzghujmv.supabase.co';
-const supabaseKey = 'sb_publishable_HcKvGx1mUbvVck5KPZqeEg_Qk3NLEyW';
 const allowedOrigins = new Set([
   'https://ivory37goku.github.io',
   'https://appassets.androidplatform.net'
@@ -63,20 +63,9 @@ async function readJson(request, maxBytes = maxBodyBytes) {
 function corsOrigin(request) {
   const origin = request.headers.get('Origin');
   // The installed Electron apps load their bundled HTML from file URLs.
-  const syncFromDesktop = origin === 'null' && new URL(request.url).pathname.startsWith('/api/sync/');
+  const path = new URL(request.url).pathname;
+  const syncFromDesktop = origin === 'null' && (path.startsWith('/api/sync/') || path.startsWith('/api/auth/') || path === proposalPath);
   return allowedOrigins.has(origin) || syncFromDesktop ? origin : null;
-}
-
-async function authenticatedUser(request) {
-  const token = /^Bearer\s+(.+)$/i.exec(request.headers.get('Authorization') || '')?.[1];
-  if (!token) return null;
-  const result = await fetch(supabaseUrl + '/auth/v1/user', {
-    headers: { apikey: supabaseKey, Authorization: 'Bearer ' + token },
-    redirect: 'error'
-  });
-  if (!result.ok) return null;
-  const user = await result.json();
-  return typeof user.id === 'string' ? user : null;
 }
 
 function cleanText(value, limit = 500) {
@@ -162,7 +151,7 @@ async function respondToProposal(request, db, body, now) {
 }
 
 async function manageQuoteShare(request, env, body, now) {
-  const user = await authenticatedUser(request);
+  const user = await sessionUser(request, env.SYNC_DB);
   if (!user) return response(request, { error: 'Inicia sesión para gestionar enlaces.' }, 401);
   const db = env.DB;
   const workspaceId = 'gc-' + user.id;
@@ -224,7 +213,7 @@ async function readAttachment(request) {
 }
 
 async function syncAttachment(request, db, url) {
-  const user = await authenticatedUser(request);
+  const user = await sessionUser(request, db);
   if (!user) return response(request, { error: 'Inicia sesión para acceder a adjuntos.' }, 401);
   const filename = url.searchParams.get('file');
   const match = /^([a-f0-9]{64})[.](pdf|jpeg|png|webp)$/.exec(filename || '');
@@ -257,7 +246,7 @@ async function syncAttachment(request, db, url) {
 }
 
 async function syncData(request, db, url, table) {
-  const user = await authenticatedUser(request);
+  const user = await sessionUser(request, db);
   if (!user) return response(request, { error: 'Inicia sesión para sincronizar.' }, 401);
   const { name, version } = table;
   const revisioned = version === 'revision';
@@ -295,7 +284,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const syncTable = syncTables.get(url.pathname);
-    if (!syncTable && url.pathname !== proposalPath && url.pathname !== attachmentPath) return response(request, { error: 'Ruta no disponible.' }, 404);
+    const auth = url.pathname.startsWith('/api/auth/');
+    if (!auth && !syncTable && url.pathname !== proposalPath && url.pathname !== attachmentPath) return response(request, { error: 'Ruta no disponible.' }, 404);
     if (request.method === 'OPTIONS') {
       const origin = corsOrigin(request);
       if (!origin) return new Response(null, { status: 403 });
@@ -312,6 +302,7 @@ export default {
     }
     const now = new Date().toISOString();
     try {
+      if (auth) return await authRequest(request, env, url.pathname, readJson, (body, status) => response(request, body, status));
       if (url.pathname === attachmentPath) return await syncAttachment(request, env.SYNC_DB, url);
       if (syncTable) return await syncData(request, env.SYNC_DB, url, syncTable);
       if (request.method === 'GET') return await getProposal(request, env.DB, url.searchParams.get('token'), now);

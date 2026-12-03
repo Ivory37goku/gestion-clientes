@@ -25,10 +25,10 @@
   }
 
   async function attachmentRequest(user, path, bytes) {
-    const { data, error } = await app.supa.auth.getSession();
+    const { data, error } = await app.cloudAuth.getSession();
     if (error) throw error;
     if (app.cloudUser !== user || data.session?.user.id !== user.id) throw new Error(app.accountMismatch);
-    const url = new URL('./attachments', window.GESTION_CLIENTES_SUPABASE_CONFIG.syncWorkerUrl);
+    const url = new URL('./attachments', window.GESTION_CLIENTES_D1_CONFIG.syncWorkerUrl);
     url.searchParams.set('file', path.slice(user.id.length + 1));
     const result = await fetch(url, {
       method: bytes ? 'POST' : 'GET',
@@ -42,7 +42,7 @@
 
   async function attachmentContent(attachment) {
     if (attachment.content) return attachment.content;
-    if (!attachment.path || !app.supa || !app.cloudUser || !app.canUseCloudData(app.cloudUser)
+    if (!attachment.path || !app.cloudAuth || !app.cloudUser || !app.canUseCloudData(app.cloudUser)
       || !attachment.path.startsWith(app.cloudUser.id + '/')) throw new Error('El adjunto necesita la conexión de su cuenta original.');
     const user = app.cloudUser;
     const result = await attachmentRequest(user, attachment.path);
