@@ -45,15 +45,32 @@ jobs:
             echo "::error::Faltan tablas de sincronización en D1"
             exit 1
           fi
+          subdomain_url="$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/gestion-clientes-api/subdomain"
+          original="$(curl -fsS "${headers[@]}" "$subdomain_url" | jq -ce 'select(.success) | .result | {enabled, previews_enabled}')"
+          changed=false
+          subject="$(node -p 'crypto.randomUUID()')"
+          cleanup() {
+            query "DELETE FROM sync_accounts WHERE subject='$subject'" >/dev/null || true
+            if [[ "$changed" == true ]]; then
+              curl -fsS "${headers[@]}" -H 'Content-Type: application/json' --data "$original" "$subdomain_url" >/dev/null
+            fi
+          }
+          trap cleanup EXIT
+          if [[ "$(jq -r '.previews_enabled' <<< "$original")" != true ]]; then
+            curl -fsS "${headers[@]}" -H 'Content-Type: application/json' --data "$(jq -c '.previews_enabled = true' <<< "$original")" "$subdomain_url" |
+              jq -e '.success' >/dev/null
+            changed=true
+          fi
           npx --yes wrangler@4.170.0 versions upload --name gestion-clientes-api --preview-alias migracion-d1
           export PREVIEW_URL="https://migracion-d1-gestion-clientes-api.ivory4648.workers.dev"
-          subject="$(node -p 'crypto.randomUUID()')"
+          for attempt in {1..18}; do
+            if [[ "$(curl -sS -o /dev/null -w '%{http_code}' "$PREVIEW_URL/api/session")" == 401 ]]; then break; fi
+            sleep 5
+          done
           secret="$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')"
           echo "::add-mask::$secret"
           hash="$(printf '%s' "$secret" | sha256sum | cut -d' ' -f1)"
           expires="$(( $(date +%s%3N) + 600000 ))"
-          cleanup() { query "DELETE FROM sync_accounts WHERE subject='$subject'" >/dev/null; }
-          trap cleanup EXIT
           query "INSERT INTO sync_accounts VALUES ('$subject')" >/dev/null
           query "INSERT INTO sync_devices VALUES ('$hash','$subject',$expires)" >/dev/null
           D1_TEST_TOKEN="d1_$secret" D1_TEST_SUBJECT="$subject" node cloudflare/check-preview.mjs
