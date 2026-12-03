@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   workflow_run:
-    workflows: ["Publicar instaladores finales"]
+    workflows: ["Publicar instaladores finales", "Publicar instalador RPM"]
     types: [completed]
   release:
     types: [published, edited, unpublished, deleted]
