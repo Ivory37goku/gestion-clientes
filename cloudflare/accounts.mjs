@@ -90,7 +90,7 @@ async function verifyEmail(db, email, password, code) {
 }
 
 async function sendVerification(db, env, email) {
-  if (!env.RESEND_API_KEY || !env.AUTH_FROM_EMAIL) throw new Error('Email configuration missing');
+  if (!env.BREVO_API_KEY || !env.AUTH_FROM_EMAIL) throw new Error('Email configuration missing');
   const owner = await db.prepare(
     'SELECT id FROM sync_accounts WHERE email = ? UNION SELECT user_id AS id FROM sync_legacy_owners WHERE email = ?'
   ).bind(email, email).first();
@@ -105,12 +105,12 @@ async function sendVerification(db, env, email) {
     RETURNING token_hash`).bind(tokenHash, userId, email, now + 900, now + 840).first();
   if (!pending) return;
   try {
-    const delivery = await fetch('https://api.resend.com/emails', {
+    const delivery = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from: env.AUTH_FROM_EMAIL, to: [email], subject: 'Verifica tu cuenta IVORY37',
-        text: 'Introduce este código en Gestión Clientes o Control Laboral dentro de los próximos 15 minutos. Si no solicitaste el código, puedes ignorar este mensaje.\n\n' + code
+        sender: { email: env.AUTH_FROM_EMAIL, name: 'IVORY37' }, to: [{ email }], subject: 'Verifica tu cuenta IVORY37',
+        textContent: 'Introduce este código en Gestión Clientes o Control Laboral dentro de los próximos 15 minutos. Si no solicitaste el código, puedes ignorar este mensaje.\n\n' + code
       }),
       redirect: 'error'
     });

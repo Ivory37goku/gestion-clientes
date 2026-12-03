@@ -39,12 +39,14 @@ test('D1 sync isolates authenticated owners and rejects conflicting writes', asy
   };
   const emails = new Map();
   t.mock.method(globalThis, 'fetch', async (url, init) => {
-    assert.equal(url, 'https://api.resend.com/emails');
+    assert.equal(url, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(init.headers['api-key'], 'test-key');
     const message = JSON.parse(init.body);
-    emails.set(message.to[0], message.text.match(/[0-9a-f]{64}$/)[0]);
+    assert.deepEqual(message.sender, { email: 'test@example.com', name: 'IVORY37' });
+    emails.set(message.to[0].email, message.textContent.match(/[0-9a-f]{64}$/)[0]);
     return Response.json({ id: 'mock-delivery' });
   });
-  const env = { SYNC_DB: db, RESEND_API_KEY: 'test-key', AUTH_FROM_EMAIL: 'test@example.com' };
+  const env = { SYNC_DB: db, BREVO_API_KEY: 'test-key', AUTH_FROM_EMAIL: 'test@example.com' };
   const request = (path, token, body) => worker.fetch(new Request('https://worker.example/api/' + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: token ? { Authorization: 'Bearer ' + token } : undefined,
