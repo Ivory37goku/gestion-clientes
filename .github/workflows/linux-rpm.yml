@@ -29,4 +29,4 @@ jobs:
           gh release download "v$VERSION" --pattern "$deb" --dir "$RUNNER_TEMP"
           bash scripts/package-linux-rpm.sh "$VERSION" "$RUNNER_TEMP/$deb" "$RUNNER_TEMP/$rpm"
           docker run --rm -v "$RUNNER_TEMP/$rpm:/tmp/application.rpm:ro" fedora:43             bash -ec 'dnf -y install /tmp/application.rpm && rpm -V gestion-clientes && test -x /usr/bin/gestion-clientes'
-          gh release upload "v$VERSION" "$RUNNER_TEMP/$rpm"
+          gh release upload "v$VERSION" "$RUNNER_TEMP/$rpm" --clobber
