@@ -39,7 +39,7 @@ dpkg-deb -x %{_topdir}/application.deb "%{buildroot}"
 %attr(4755,root,root) /opt/$name/chrome-sandbox
 /usr/bin/$name
 /usr/share/applications/$name.desktop
-/usr/share/icons/hicolor/512x512/apps/$name.png
+/usr/share/icons/hicolor/512x512/apps/*.png
 SPEC
 rpmbuild -bb --define "_topdir $stage" "$stage/application.spec"
 rpm="$stage/RPMS/x86_64/$name-$version-1.x86_64.rpm"
