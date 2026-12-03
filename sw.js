@@ -25,6 +25,7 @@ const ASSETS = [
   './app.js?v=1.0.57-sync',
   './manifest.json',
   './supabase-config.js',
+  './d1-client.js',
   './vendor/supabase.js',
   './icon-192.png',
   './icon-512.png',

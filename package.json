@@ -61,6 +61,7 @@
       "modules/*.js",
       "styles.css",
       "supabase-config.js",
+      "d1-client.js",
       "cliente.html",
       "privacidad-whatsapp.html",
       "vendor/supabase.js",
