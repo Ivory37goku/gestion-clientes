@@ -45,12 +45,8 @@ jobs:
             echo "::error::Faltan tablas de sincronización en D1"
             exit 1
           fi
-          if ! npx --yes wrangler@4.170.0 deploy --name gestion-clientes-migracion; then
-            echo "Intentando subir una versión inactiva al Worker existente."
-            npx --yes wrangler@4.170.0 versions upload --name gestion-clientes-api
-            echo "::notice::La versión quedó inactiva. Falta la prueba en una URL de ensayo."
-            exit 0
-          fi
+          npx --yes wrangler@4.170.0 versions upload --name gestion-clientes-api --preview-alias migracion-d1
+          export PREVIEW_URL="https://migracion-d1-gestion-clientes-api.ivory4648.workers.dev"
           subject="$(node -p 'crypto.randomUUID()')"
           secret="$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')"
           echo "::add-mask::$secret"
