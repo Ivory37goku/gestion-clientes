@@ -90,7 +90,10 @@ async function verifyEmail(db, email, password, code) {
 }
 
 async function sendVerification(db, env, email) {
-  if (!env.BREVO_API_KEY || !env.AUTH_FROM_EMAIL) throw new Error('Email configuration missing');
+  if (!env.BREVO_API_KEY || !env.AUTH_FROM_EMAIL) {
+    console.error('Brevo verification email is not configured');
+    throw new Error('Email configuration missing');
+  }
   const owner = await db.prepare(
     'SELECT id FROM sync_accounts WHERE email = ? UNION SELECT user_id AS id FROM sync_legacy_owners WHERE email = ?'
   ).bind(email, email).first();
@@ -114,7 +117,13 @@ async function sendVerification(db, env, email) {
       }),
       redirect: 'error'
     });
-    if (!delivery.ok) throw new Error('Email could not be sent');
+    if (!delivery.ok) {
+      const details = await delivery.json().catch(() => null);
+      const providerCode = typeof details?.code === 'string' && /^[a-z_]{1,40}$/.test(details.code)
+        ? details.code : 'unknown';
+      console.error('Brevo verification email failed', { status: delivery.status, providerCode });
+      throw new Error('Email could not be sent');
+    }
   } catch (error) {
     await db.prepare('DELETE FROM sync_email_verifications WHERE token_hash = ?').bind(tokenHash).run();
     throw error;
