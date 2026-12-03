@@ -1,7 +1,6 @@
 (window.GestionClientesModules ||= Object.create(null))["nube"] = function (app) {
   'use strict';
 
-  const CLOUD_TABLE = 'gestion_clientes';
   const CLOUD_SETUP_SQL = String.raw`-- Añade la tabla que necesita Gestión Clientes al proyecto Supabase existente.
 -- No modifica ni borra la tabla ivory37_sync de Control Laboral.
 -- Se puede ejecutar más de una vez sin borrar datos.
@@ -112,7 +111,7 @@ notify pgrst, 'reload schema';`;
 
   async function initCloud() {
     const cfg = window.GESTION_CLIENTES_SUPABASE_CONFIG || {};
-    if (!window.supabase || !cfg.url || !cfg.publishableKey) {
+    if (!window.supabase || !cfg.url || !cfg.publishableKey || !cfg.syncWorkerUrl) {
       app.cloudProblem = 'La conexión de nube no está configurada en esta instalación.';
       updateCloudPill('error');
       return;
@@ -155,15 +154,31 @@ notify pgrst, 'reload schema';`;
     app.$('#sync-label').textContent = state === 'busy' ? 'Sincronizando…' : state === 'error' ? 'Error de sincronización' : app.cloudUser ? 'Nube conectada' : 'Guardado en este dispositivo';
   }
   let cloudRowCache;
-  async function readCloudRow(userId) {
-    if (cloudRowCache?.userId === userId && cloudRowCache.row?.updated_at) {
-      const probe = await app.supa.from(CLOUD_TABLE).select('updated_at').eq('user_id', userId).maybeSingle();
-      if (probe.error) throw probe.error;
-      if (!probe.data) { cloudRowCache = undefined; return { data: null }; }
-      if (probe.data.updated_at === cloudRowCache.row.updated_at) return { data: cloudRowCache.row };
+  async function requestCloudRow(userId, known, change) {
+    const { data, error } = await app.supa.auth.getSession();
+    if (error) throw error;
+    if (data.session?.user.id !== userId) throw new Error(accountMismatch);
+    const url = new URL(window.GESTION_CLIENTES_SUPABASE_CONFIG.syncWorkerUrl);
+    if (known) url.searchParams.set('known', known);
+    const headers = { Authorization: 'Bearer ' + data.session.access_token };
+    if (change) headers['Content-Type'] = 'application/json';
+    const response = await fetch(url, {
+      method: change ? 'POST' : 'GET', headers, body: change && JSON.stringify(change)
+    });
+    if (response.status === 409) {
+      const error = new Error('La nube cambió durante la sincronización; se volverá a comparar antes de guardar.');
+      error.code = 'GC_SYNC_RACE';
+      throw error;
     }
-    const result = await app.supa.from(CLOUD_TABLE).select('payload,updated_at').eq('user_id', userId).maybeSingle();
-    if (result.error) throw result.error;
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'D1 no pudo sincronizar los datos.');
+    return result;
+  }
+
+  async function readCloudRow(userId) {
+    const cached = cloudRowCache?.userId === userId ? cloudRowCache.row : null;
+    const result = await requestCloudRow(userId, cached?.updated_at);
+    if (result.unchanged) return { data: cached };
     cloudRowCache = { userId, row: result.data };
     return result;
   }
@@ -199,31 +214,10 @@ notify pgrst, 'reload schema';`;
       const payload = app.clone(app.data);
       await app.prepareCloudAttachments(payload, user);
       if (app.cloudUser !== user) return;
-      const previousRemoteTime = result.data && Date.parse(result.data.updated_at);
-      const remoteUpdatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousRemoteTime) ? previousRemoteTime + 1 : 0)).toISOString();
       let saveResult;
-      if (result.data && !shouldReplaceRemote && app.CORE.stableStringify(payload) === app.CORE.stableStringify(result.data.payload)) {
-        // The cloud copy already matches the merged local state.
-      } else if (result.data) {
-        saveResult = await app.supa.from(CLOUD_TABLE).update({ payload, updated_at: remoteUpdatedAt })
-          .eq('user_id', user.id).eq('updated_at', result.data.updated_at).select('updated_at').maybeSingle();
-        if (saveResult.error) throw saveResult.error;
-        if (!saveResult.data) {
-          const raceError = new Error('La nube cambió durante la sincronización; se volverá a comparar antes de guardar.');
-          raceError.code = 'GC_SYNC_RACE';
-          throw raceError;
-        }
-      } else {
-        saveResult = await app.supa.from(CLOUD_TABLE).insert({ user_id: user.id, payload, updated_at: remoteUpdatedAt }).select('updated_at').maybeSingle();
-        if (saveResult.error) {
-          if (String(saveResult.error.code || '') === '23505') {
-            const raceError = new Error('La nube se creó durante la sincronización; se volverá a comparar antes de guardar.');
-            raceError.code = 'GC_SYNC_RACE';
-            throw raceError;
-          }
-          throw saveResult.error;
-        }
-        if (!saveResult.data) throw new Error('Supabase no confirmó la escritura de datos.');
+      if (!result.data || shouldReplaceRemote || app.CORE.stableStringify(payload) !== app.CORE.stableStringify(result.data.payload)) {
+        saveResult = await requestCloudRow(user.id, null, { payload, previous: result.data?.updated_at ?? null });
+        if (!saveResult.data) throw new Error('D1 no confirmó la escritura de datos.');
       }
       if (app.cloudUser !== user) return;
       if (saveResult?.data) cloudRowCache = { userId: user.id, row: { payload, updated_at: saveResult.data.updated_at } };

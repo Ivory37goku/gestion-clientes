@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'gestion-clientes-v68';
+const CACHE = 'gestion-clientes-v69';
 const ASSETS = [
   './',
   './index.html',
@@ -19,7 +19,7 @@ const ASSETS = [
   './modules/documentos-cliente.js?v=1.0.57',
   './modules/entregas.js?v=1.0.57',
   './modules/facturas.js?v=1.0.57',
-  './modules/nube.js?v=1.0.57',
+  './modules/nube.js?v=d1',
   './modules/presupuestos.js?v=1.0.58',
   './modules/ubicaciones.js?v=1.0.57',
   './app.js?v=1.0.57-sync',

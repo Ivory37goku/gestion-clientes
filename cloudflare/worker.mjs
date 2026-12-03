@@ -1,4 +1,10 @@
 const proposalPath = '/api/quote-share';
+const attachmentPath = '/api/sync/attachments';
+const maxAttachmentBytes = 2 * 1024 * 1024;
+const syncTables = new Map([
+  ['/api/sync/gestion-clientes', { name: 'gestion_clientes', version: 'updated_at' }],
+  ['/api/sync/control-laboral', { name: 'ivory37_sync', version: 'revision' }]
+]);
 const maxBodyBytes = 192_000;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const supabaseUrl = 'https://vpdpketyattbmzghujmv.supabase.co';
@@ -9,14 +15,14 @@ const allowedOrigins = new Set([
 ]);
 
 function response(request, body, status = 200) {
-  const origin = request.headers.get('Origin');
+  const origin = corsOrigin(request);
   const headers = {
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'Vary': 'Origin'
   };
-  if (allowedOrigins.has(origin)) {
+  if (origin) {
     headers['Access-Control-Allow-Origin'] = origin;
     headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
     headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization';
@@ -30,7 +36,7 @@ async function hashToken(token) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function readJson(request) {
+async function readJson(request, maxBytes = maxBodyBytes) {
   const reader = request.body?.getReader();
   if (!reader) return null;
   const decoder = new TextDecoder();
@@ -41,7 +47,7 @@ async function readJson(request) {
       const { done, value } = await reader.read();
       if (done) return JSON.parse(content + decoder.decode());
       total += value.byteLength;
-      if (total > maxBodyBytes) {
+      if (total > maxBytes) {
         await reader.cancel();
         return null;
       }
@@ -52,6 +58,13 @@ async function readJson(request) {
   } finally {
     reader.releaseLock();
   }
+}
+
+function corsOrigin(request) {
+  const origin = request.headers.get('Origin');
+  // The installed Electron apps load their bundled HTML from file URLs.
+  const syncFromDesktop = origin === 'null' && new URL(request.url).pathname.startsWith('/api/sync/');
+  return allowedOrigins.has(origin) || syncFromDesktop ? origin : null;
 }
 
 async function authenticatedUser(request) {
@@ -189,13 +202,103 @@ async function manageQuoteShare(request, env, body, now) {
   return response(request, { error: 'Acción no reconocida.' }, 400);
 }
 
+async function readAttachment(request) {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const bytes = new Uint8Array(maxAttachmentBytes);
+  let length = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return bytes.slice(0, length);
+      if (length + value.byteLength > maxAttachmentBytes) {
+        await reader.cancel();
+        return null;
+      }
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function syncAttachment(request, db, url) {
+  const user = await authenticatedUser(request);
+  if (!user) return response(request, { error: 'Inicia sesión para acceder a adjuntos.' }, 401);
+  const filename = url.searchParams.get('file');
+  const match = /^([a-f0-9]{64})[.](pdf|jpeg|png|webp)$/.exec(filename || '');
+  if (!match) return response(request, { error: 'Nombre de archivo no válido.' }, 400);
+  const contentType = match[2] === 'pdf' ? 'application/pdf' : 'image/' + match[2];
+  if (request.method === 'GET') {
+    const { results } = await db.prepare(
+      'SELECT content FROM sync_attachments WHERE user_id = ? AND filename = ? ORDER BY part'
+    ).bind(user.id, filename).all();
+    if (!results.length) return response(request, { error: 'Adjunto no encontrado.' }, 404);
+    const headers = response(request, {}).headers;
+    headers.set('Content-Type', contentType);
+    headers.set('Content-Disposition', 'attachment');
+    return new Response(new Blob(results.map(row => new Uint8Array(row.content))), { headers });
+  }
+  if (request.method !== 'POST') return response(request, { error: 'Método no permitido.' }, 405);
+  const content = await readAttachment(request);
+  if (!content?.length) return response(request, { error: 'Archivo vacío o superior a 2 MB.' }, 400);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', content));
+  const hash = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+  if (hash !== match[1]) return response(request, { error: 'El contenido no coincide con el identificador.' }, 400);
+  const statements = [];
+  for (let offset = 0; offset < content.length; offset += 512 * 1024) {
+    statements.push(db.prepare(
+      'INSERT INTO sync_attachments (user_id, filename, content_type, part, content) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING'
+    ).bind(user.id, filename, contentType, statements.length, content.slice(offset, offset + 512 * 1024).buffer));
+  }
+  await db.batch(statements);
+  return response(request, { stored: true }, 201);
+}
+
+async function syncData(request, db, url, table) {
+  const user = await authenticatedUser(request);
+  if (!user) return response(request, { error: 'Inicia sesión para sincronizar.' }, 401);
+  const { name, version } = table;
+  const revisioned = version === 'revision';
+  const columns = revisioned ? 'revision, updated_at' : 'updated_at';
+  if (request.method === 'GET') {
+    const known = url.searchParams.get('known');
+    const row = await db.prepare(
+      `SELECT ${columns}, CASE WHEN CAST(${version} AS TEXT) = ? THEN NULL ELSE payload END AS payload FROM ${name} WHERE user_id = ?`
+    ).bind(known, user.id).first();
+    if (!row) return response(request, { data: null });
+    if (row.payload === null) return response(request, { unchanged: true });
+    return response(request, { data: { ...row, payload: JSON.parse(row.payload) } });
+  }
+  if (request.method !== 'POST') return response(request, { error: 'Método no permitido.' }, 405);
+  const body = await readJson(request, 1_900_000);
+  const previous = body?.previous;
+  const validPrevious = previous === null || (revisioned
+    ? Number.isSafeInteger(previous) && previous > 0
+    : typeof previous === 'string' && Number.isFinite(Date.parse(previous)));
+  if (!validPrevious || !body?.payload || typeof body.payload !== 'object' || Array.isArray(body.payload)) {
+    return response(request, { error: 'Datos de sincronización no válidos o demasiado grandes.' }, 400);
+  }
+  const timestamp = new Date(Math.max(Date.now(), !revisioned && previous ? Date.parse(previous) + 1 : 0)).toISOString();
+  const payload = JSON.stringify(body.payload);
+  const statement = previous === null
+    ? db.prepare(`INSERT INTO ${name} (user_id, payload, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO NOTHING RETURNING ${columns}`)
+      .bind(user.id, payload, timestamp)
+    : db.prepare(`UPDATE ${name} SET payload = ?, updated_at = ?${revisioned ? ', revision = revision + 1' : ''} WHERE user_id = ? AND ${version} = ? RETURNING ${columns}`)
+      .bind(payload, timestamp, user.id, previous);
+  const data = await statement.first();
+  return data ? response(request, { data }) : response(request, { error: 'Los datos remotos han cambiado.' }, 409);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== proposalPath) return response(request, { error: 'Ruta no disponible.' }, 404);
+    const syncTable = syncTables.get(url.pathname);
+    if (!syncTable && url.pathname !== proposalPath && url.pathname !== attachmentPath) return response(request, { error: 'Ruta no disponible.' }, 404);
     if (request.method === 'OPTIONS') {
-      const origin = request.headers.get('Origin');
-      if (!allowedOrigins.has(origin)) return new Response(null, { status: 403 });
+      const origin = corsOrigin(request);
+      if (!origin) return new Response(null, { status: 403 });
       return new Response(null, {
         status: 204,
         headers: {
@@ -209,6 +312,8 @@ export default {
     }
     const now = new Date().toISOString();
     try {
+      if (url.pathname === attachmentPath) return await syncAttachment(request, env.SYNC_DB, url);
+      if (syncTable) return await syncData(request, env.SYNC_DB, url, syncTable);
       if (request.method === 'GET') return await getProposal(request, env.DB, url.searchParams.get('token'), now);
       if (request.method === 'POST') {
         const body = await readJson(request);
@@ -217,7 +322,7 @@ export default {
       }
       return response(request, { error: 'Método no permitido.' }, 405);
     } catch (error) {
-      console.error('quote-share failed', error instanceof Error ? error.name : 'Error');
+      console.error('gestion-clientes-api failed', error instanceof Error ? error.name : 'Error');
       return response(request, { error: 'No se pudo procesar la solicitud.' }, 500);
     }
   }
