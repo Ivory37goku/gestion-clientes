@@ -11,6 +11,14 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+      - name: Comprobar la API de origen sin leer registros
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="$(sed -n "s/.*publishableKey: '\([^']*\)'.*/\1/p" supabase-config.js)"
+          test -n "$key"
+          status="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -H "apikey: $key" https://vpdpketyattbmzghujmv.supabase.co/auth/v1/settings)"
+          echo "Supabase respondió HTTP $status"
       - name: Confirmar acceso a la base existente
         shell: bash
         run: |
