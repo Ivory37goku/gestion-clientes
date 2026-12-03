@@ -1,0 +1,42 @@
+name: Comprobar acceso a D1
+on:
+  push:
+    branches: [feat/migracion-d1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar la API de origen sin leer registros
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="$(sed -n "s/.*publishableKey: '\([^']*\)'.*/\1/p" supabase-config.js)"
+          test -n "$key"
+          status="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -H "apikey: $key" https://vpdpketyattbmzghujmv.supabase.co/auth/v1/settings)"
+          echo "Supabase respondió HTTP $status"
+      - name: Confirmar acceso a la base existente
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Falta el secreto CLOUDFLARE_API_TOKEN"; exit 1; }
+          headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          api=https://api.cloudflare.com/client/v4
+          accounts="$(curl -fsS "${headers[@]}" "$api/accounts" | jq -er '.result[].id')"
+          database="$(sed -n 's/.*"database_id": "\([^"]*\)".*/\1/p' wrangler.jsonc)"
+          for account in $accounts; do
+            url="$api/accounts/$account/d1/database/$database"
+            if curl -fsS "${headers[@]}" "$url" 2>/dev/null | jq -e --arg database "$database" '.success and .result.uuid == $database' >/dev/null; then
+              echo "::add-mask::$account"
+              echo "Base configurada localizada. Verificando acceso de lectura."
+              curl -fsS "${headers[@]}" -H 'Content-Type: application/json' --data '{"sql":"SELECT name FROM sqlite_master WHERE type = ? AND name IN (?, ?, ?)","params":["table","quote_shares","d1_migrations","sync_heads"]}' "$url/query" |
+                jq -e 'if .success then .result[0].results else error("La consulta D1 no se completó") end'
+              exit
+            fi
+          done
+          echo "::error::El token no tiene acceso a la base configurada"
+          exit 1

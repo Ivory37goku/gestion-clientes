@@ -1,3 +1,5 @@
+import { deviceSubject, serveFile, serveSync } from './sync.mjs';
+
 const proposalPath = '/api/quote-share';
 const maxBodyBytes = 192_000;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -21,6 +23,10 @@ function response(request, body, status = 200) {
     headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
     headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization';
     headers['Access-Control-Max-Age'] = '86400';
+  }
+  if (body instanceof Blob) {
+    headers['Content-Type'] = body.type;
+    return new Response(body, { status, headers });
   }
   return Response.json(body, { status, headers });
 }
@@ -149,7 +155,8 @@ async function respondToProposal(request, db, body, now) {
 }
 
 async function manageQuoteShare(request, env, body, now) {
-  const user = await authenticatedUser(request);
+  const subject = await deviceSubject(request, env.DB);
+  const user = subject ? { id: subject } : await authenticatedUser(request);
   if (!user) return response(request, { error: 'Inicia sesión para gestionar enlaces.' }, 401);
   const db = env.DB;
   const workspaceId = 'gc-' + user.id;
@@ -192,7 +199,10 @@ async function manageQuoteShare(request, env, body, now) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== proposalPath) return response(request, { error: 'Ruta no disponible.' }, 404);
+    const syncApp = /^\/api\/sync\/(clientes|laboral)$/.exec(url.pathname)?.[1];
+    const file = /^\/api\/attachments\/([a-f0-9]{64}\.(?:jpeg|png|webp|pdf))$/.exec(url.pathname)?.[1];
+    const session = url.pathname === '/api/session';
+    if (!syncApp && !file && !session && url.pathname !== proposalPath) return response(request, { error: 'Ruta no disponible.' }, 404);
     if (request.method === 'OPTIONS') {
       const origin = request.headers.get('Origin');
       if (!allowedOrigins.has(origin)) return new Response(null, { status: 403 });
@@ -209,6 +219,14 @@ export default {
     }
     const now = new Date().toISOString();
     try {
+      const send = (body, status) => response(request, body, status);
+      if (session && request.method === 'GET') {
+        const subject = await deviceSubject(request, env.DB);
+        return subject ? send({ user: { id: subject } }) : send({ error: 'Dispositivo sin autorización.' }, 401);
+      }
+      if (session) return send({ error: 'Método no permitido.' }, 405);
+      if (file) return await serveFile(request, env.DB, file, send);
+      if (syncApp) return await serveSync(request, env.DB, syncApp, send);
       if (request.method === 'GET') return await getProposal(request, env.DB, url.searchParams.get('token'), now);
       if (request.method === 'POST') {
         const body = await readJson(request);

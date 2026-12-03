@@ -112,13 +112,13 @@ notify pgrst, 'reload schema';`;
 
   async function initCloud() {
     const cfg = window.GESTION_CLIENTES_SUPABASE_CONFIG || {};
-    if (!window.supabase || !cfg.url || !cfg.publishableKey) {
+    if (!cfg.d1Url && (!window.supabase || !cfg.url || !cfg.publishableKey)) {
       app.cloudProblem = 'La conexión de nube no está configurada en esta instalación.';
       updateCloudPill('error');
       return;
     }
     try {
-      app.supa = window.supabase.createClient(cfg.url, cfg.publishableKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'gestion_clientes_auth_v1' } });
+      app.supa = cfg.d1Url ? window.IvoryD1.createClient(cfg.d1Url, 'clientes') : window.supabase.createClient(cfg.url, cfg.publishableKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'gestion_clientes_auth_v1' } });
       const { data: result } = await app.supa.auth.getSession();
       app.cloudUser = result && result.session ? result.session.user : null;
       if (app.cloudUser) syncCloud(false);
