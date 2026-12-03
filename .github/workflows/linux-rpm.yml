@@ -1,0 +1,32 @@
+name: Publicar instalador RPM
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versión publicada que recibirá el RPM
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends rpm
+      - name: Construir y comprobar en Fedora
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          deb="gestion-clientes-$VERSION-linux-amd64.deb"
+          rpm="gestion-clientes-$VERSION-linux-x86_64.rpm"
+          gh release download "v$VERSION" --pattern "$deb" --dir "$RUNNER_TEMP"
+          bash scripts/package-linux-rpm.sh "$VERSION" "$RUNNER_TEMP/$deb" "$RUNNER_TEMP/$rpm"
+          docker run --rm -v "$RUNNER_TEMP/$rpm:/tmp/application.rpm:ro" fedora:43             bash -ec 'dnf -y install /tmp/application.rpm && rpm -V gestion-clientes && test -x /usr/bin/gestion-clientes'
+          gh release upload "v$VERSION" "$RUNNER_TEMP/$rpm"

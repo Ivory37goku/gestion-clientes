@@ -197,12 +197,20 @@ jobs:
         run: |
           version="$(node -p 'require("./package.json").version')"
           bash scripts/package-linux-deb.sh "$version" "desktop-dist/gestion-clientes-$version-linux-x64.AppImage" "desktop-dist/gestion-clientes-$version-linux-amd64.deb"
+      - name: Preparar instalador RPM
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends rpm
+          version="$(node -p 'require("./package.json").version')"
+          bash scripts/package-linux-rpm.sh "$version" "desktop-dist/gestion-clientes-$version-linux-amd64.deb" "desktop-dist/gestion-clientes-$version-linux-x86_64.rpm"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-release
           path: |
             desktop-dist/*.AppImage
             desktop-dist/*.deb
+            desktop-dist/*.rpm
           if-no-files-found: error
 
   publish:
@@ -236,14 +244,15 @@ jobs:
           exe="release-assets/gestion-clientes-windows.exe"
           linux="release-assets/gestion-clientes-$version-linux-x64.AppImage"
           deb="release-assets/gestion-clientes-$version-linux-amd64.deb"
-          test -s "$apk" && test -s "$exe" && test -s "$linux" && test -s "$deb"
+          rpm="release-assets/gestion-clientes-$version-linux-x86_64.rpm"
+          test -s "$apk" && test -s "$exe" && test -s "$linux" && test -s "$deb" && test -s "$rpm"
           final="release-assets/gestion-clientes-$version-windows.exe"
           mv "$exe" "$final"
           if gh release view "$tag" --json url > /dev/null 2>&1; then
             echo "La versión ya está publicada."
             exit 0
           fi
-          assets=("$final" "$apk" "$linux" "$deb")
+          assets=("$final" "$apk" "$linux" "$deb" "$rpm")
           compat="android-assets/gestion-clientes-$version-compatibilidad.apk"
           if [[ -s "$compat" ]]; then assets+=("$compat"); fi
           notes="El APK principal conserva la firma del APK firmado con GitHub Actions."
