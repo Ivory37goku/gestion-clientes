@@ -227,7 +227,13 @@ async function syncAttachment(request, db, url) {
     const headers = response(request, {}).headers;
     headers.set('Content-Type', contentType);
     headers.set('Content-Disposition', 'attachment');
-    return new Response(new Blob(results.map(row => new Uint8Array(row.content))), { headers });
+    const file = new Blob(results.map(row => new Uint8Array(row.content)));
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+    const hash = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+    if (hash !== match[1]) {
+      return response(request, { error: 'El adjunto almacenado está incompleto o dañado.' }, 409);
+    }
+    return new Response(file, { headers });
   }
   if (request.method !== 'POST') return response(request, { error: 'Método no permitido.' }, 405);
   const content = await readAttachment(request);
