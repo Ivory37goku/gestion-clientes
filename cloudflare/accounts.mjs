@@ -117,7 +117,7 @@ async function sendVerification(db, env, email) {
         sender: { email: sender, name: 'IVORY37' }, to: [{ email }], subject: 'Verifica tu cuenta IVORY37',
         textContent: 'Introduce este código en Gestión Clientes o Control Laboral dentro de los próximos 15 minutos. Si no solicitaste el código, puedes ignorar este mensaje.\n\n' + code
       }),
-      redirect: 'error'
+      redirect: 'manual'
     }).catch(error => {
       const message = String(error?.message || '');
       const category = /header|bytestring/i.test(message) ? 'invalid_headers'
@@ -126,6 +126,14 @@ async function sendVerification(db, env, email) {
       throw error;
     });
     if (!delivery.ok) {
+      if (delivery.status >= 300 && delivery.status < 400) {
+        const location = delivery.headers.get('Location');
+        const target = location ? URL.parse(location, 'https://api.brevo.com/v3/smtp/email') : null;
+        console.error('Brevo verification email redirected', {
+          status: delivery.status, origin: target?.origin, path: target?.pathname
+        });
+        throw new Error('Email provider redirected the request');
+      }
       const details = await delivery.json().catch(() => null);
       const providerCode = typeof details?.code === 'string' && /^[a-z_]{1,40}$/.test(details.code)
         ? details.code : 'unknown';
