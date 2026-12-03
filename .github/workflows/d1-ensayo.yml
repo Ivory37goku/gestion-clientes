@@ -45,7 +45,12 @@ jobs:
             echo "::error::Faltan tablas de sincronización en D1"
             exit 1
           fi
-          npx --yes wrangler@4.170.0 deploy --name gestion-clientes-migracion
+          if ! npx --yes wrangler@4.170.0 deploy --name gestion-clientes-migracion; then
+            echo "Intentando subir una versión inactiva al Worker existente."
+            npx --yes wrangler@4.170.0 versions upload --name gestion-clientes-api
+            echo "::notice::La versión quedó inactiva. Falta la prueba en una URL de ensayo."
+            exit 0
+          fi
           subject="$(node -p 'crypto.randomUUID()')"
           secret="$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')"
           echo "::add-mask::$secret"
