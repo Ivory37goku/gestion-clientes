@@ -319,7 +319,10 @@ export default {
       }
       return response(request, { error: 'Método no permitido.' }, 405);
     } catch (error) {
-      console.error('gestion-clientes-api failed', error instanceof Error ? error.name : 'Error');
+      const frames = error instanceof Error
+        ? (error.stack || '').split('\n').slice(1, 4).map(line => line.match(/[A-Za-z_$][\w$]*(?= \()/)?.[0] || 'unknown')
+        : [];
+      console.error('gestion-clientes-api failed', error instanceof Error ? error.name : 'Error', frames);
       return response(request, { error: 'No se pudo procesar la solicitud.' }, 500);
     }
   }
