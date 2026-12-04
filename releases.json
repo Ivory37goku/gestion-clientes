@@ -3,6 +3,43 @@
   "repository": "Ivory37goku/gestion-clientes",
   "releases": [
     {
+      "tag_name": "v1.0.60",
+      "published_at": "2026-12-04T11:59:20Z",
+      "body": "El APK principal conserva la firma del APK firmado con GitHub Actions.\n\n**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.59...v1.0.60",
+      "assets": [
+        {
+          "name": "gestion-clientes-1.0.60-android.apk",
+          "state": "uploaded",
+          "size": 1603359,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.60/gestion-clientes-1.0.60-android.apk"
+        },
+        {
+          "name": "gestion-clientes-1.0.60-linux-amd64.deb",
+          "state": "uploaded",
+          "size": 103614544,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.60/gestion-clientes-1.0.60-linux-amd64.deb"
+        },
+        {
+          "name": "gestion-clientes-1.0.60-linux-x64.AppImage",
+          "state": "uploaded",
+          "size": 126171508,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.60/gestion-clientes-1.0.60-linux-x64.AppImage"
+        },
+        {
+          "name": "gestion-clientes-1.0.60-linux-x86_64.rpm",
+          "state": "uploaded",
+          "size": 98043637,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.60/gestion-clientes-1.0.60-linux-x86_64.rpm"
+        },
+        {
+          "name": "gestion-clientes-1.0.60-windows.exe",
+          "state": "uploaded",
+          "size": 121768065,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.60/gestion-clientes-1.0.60-windows.exe"
+        }
+      ]
+    },
+    {
       "tag_name": "v1.0.59",
       "published_at": "2026-12-03T23:34:22Z",
       "body": "El APK principal conserva la firma del APK firmado con GitHub Actions.\n\n## What's Changed\n* Gestión Clientes 1.0.59 con Cloudflare D1 by @Ivory37goku in https://github.com/Ivory37goku/gestion-clientes/pull/11\n\n\n**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.58...v1.0.59",
