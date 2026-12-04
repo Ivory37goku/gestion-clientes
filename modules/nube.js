@@ -242,27 +242,49 @@
       const email = String(fd.get('email') || '').trim();
       const password = String(fd.get('password') || '');
       const passwordInput = form.elements.namedItem('password');
-      if (passwordInput) passwordInput.value = '';
+      const codeInput = form.elements.namedItem('code');
       app.cloudEmailDraft = email;
       if (mode === 'send-code') {
         await app.cloudAuth.sendCode(email);
-        app.toast('Revisa tu correo. Introduce el código y una contraseña de al menos 14 caracteres.', 'good');
+        app.cloudProblem = '';
+        updateCloudPill();
+        codeInput?.focus();
+        app.toast('Código solicitado. Copia el último código del correo y escribe una contraseña nueva.', 'good');
         return;
       }
-      const codeInput = form.elements.namedItem('code');
-      const code = String(fd.get('code') || '').trim();
-      if (codeInput) codeInput.value = '';
-      if (mode === 'verify' && (password.length < 14 || !code)) throw new Error('Introduce el código y una contraseña de al menos 14 caracteres.');
+      const code = String(fd.get('code') || '').replace(/[\s\u200B-\u200D\uFEFF]/g, '').toLowerCase();
+      if (mode === 'verify') {
+        if (!/^[a-f0-9]{64}$/.test(code)) {
+          codeInput?.focus();
+          app.toast(code ? 'El código debe tener 64 caracteres. Pega el código completo del último correo.' : 'Pega el código del correo en «Código de verificación».', 'bad');
+          return;
+        }
+        if (password.length < 14 || password.length > 256) {
+          passwordInput?.focus();
+          app.toast('Escribe una contraseña nueva de entre 14 y 256 caracteres.', 'bad');
+          return;
+        }
+      } else if (!password) {
+        passwordInput?.focus();
+        app.toast('Escribe tu contraseña para iniciar sesión.', 'bad');
+        return;
+      }
       const result = mode === 'verify'
         ? await app.cloudAuth.confirmEmail({ email, password, code })
         : await app.cloudAuth.signInWithPassword({ email, password });
       if (result.error) throw result.error;
+      if (passwordInput) passwordInput.value = '';
+      if (codeInput) codeInput.value = '';
       app.cloudProblem = '';
       app.cloudUser = result.data && result.data.user ? result.data.user : null;
       updateCloudPill();
       await syncCloud(true);
       app.render();
-    } catch (err) { app.cloudProblem = cloudErrorMessage(err); app.render(); app.toast(app.cloudProblem, 'bad'); }
+    } catch (err) {
+      app.cloudProblem = cloudErrorMessage(err);
+      updateCloudPill('error');
+      app.toast(app.cloudProblem, 'bad');
+    }
   }
   async function cloudLogout() {
     app.cloudUser = null; app.cloudProblem = ''; updateCloudPill(); app.render();
