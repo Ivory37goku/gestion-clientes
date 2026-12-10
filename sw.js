@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'gestion-clientes-v72';
+const CACHE = 'gestion-clientes-v73';
 const ASSETS = [
   './',
   './index.html',
@@ -9,12 +9,12 @@ const ASSETS = [
   './vendor/pdf-lib.min.js',
   './cliente.html',
   './privacidad-whatsapp.html',
-  './styles.css?v=1.0.57',
+  './styles.css?v=1.0.63',
   './modules/agenda.js?v=1.0.57',
   './modules/apariencia.js?v=1.0.57',
   './modules/asistente.js?v=1.0.57',
   './modules/clientes-obras.js?v=1.0.57',
-  './modules/contactos.js?v=1.0.62',
+  './modules/contactos.js?v=1.0.63',
   './modules/documentos.js?v=1.0.60',
   './modules/documentos-cliente.js?v=1.0.57',
   './modules/entregas.js?v=1.0.57',

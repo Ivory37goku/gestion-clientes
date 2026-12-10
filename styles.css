@@ -932,3 +932,4 @@ html[data-theme="light"] .quote-source-links a { color: var(--text); }
 .reminder-settings h2,.reminder-settings p { margin:0 0 5px; }
 .reminder-settings label { display:grid; gap:4px; font-size:.875rem; }
 .reminder-settings input { min-width:105px; }
+.inbox-whatsapp-qr { max-width: 100%; height: auto; }

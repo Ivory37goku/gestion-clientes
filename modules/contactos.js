@@ -47,7 +47,7 @@
       (!nativeWhatsApp && !relay) || ['connecting', 'connected'].includes(result.status);
     const pairing = panel.querySelector('[data-whatsapp-pairing]');
     if (pairing) {
-      pairing.hidden = !relay || result.status === 'connected';
+      pairing.hidden = result.status === 'connected';
       if (result.status === 'connected' || result.status === 'error') pairing.querySelector('output').textContent = '';
     }
     if (whatsappPolling) return;
@@ -90,17 +90,18 @@
 
   function renderInbox() {
     const config = nativeWhatsApp ? '' :
-      '<details><summary>Conector del ordenador</summary><div class="field"><label>Dirección HTTPS<input type="url" data-whatsapp-url value="' +
+      '<details data-whatsapp-config><summary>Conector del ordenador</summary><div class="field"><label>Dirección HTTPS<input type="url" data-whatsapp-url value="' +
       app.esc(relay?.url || '') + '"></label></div><div class="field"><label>Clave de acceso<input type="password" data-whatsapp-token autocomplete="off"></label></div>' +
       app.btn('Guardar conector', 'inbox-whatsapp-configure', 'btn-sm') + '</details>';
     const pairing = nativeWhatsApp ? '' :
-      '<details hidden data-whatsapp-pairing><summary>Vincular con número</summary><div class="field">' +
+      '<details data-whatsapp-pairing><summary>Vincular con número</summary>' +
+      (!relay ? '<p>Configura el conector del ordenador para obtener un código en este móvil.</p>' : '') + '<div class="field">' +
       '<label>Número de WhatsApp con prefijo internacional<input type="tel" inputmode="tel" data-whatsapp-phone placeholder="+34"></label></div>' +
       app.btn('Obtener código', 'inbox-whatsapp-pair', 'btn-sm') + '<div><output aria-live="polite"></output></div></details>';
     const connection = app.card('Conexión de WhatsApp',
       '<div id="inbox-whatsapp"><p role="status">Comprobando conexión</p>' +
       config + pairing +
-      '<img hidden alt="QR para Dispositivos vinculados de WhatsApp" width="320" height="320">' +
+      '<img class="inbox-whatsapp-qr" hidden alt="QR para Dispositivos vinculados de WhatsApp" width="320" height="320">' +
       app.btn('Conectar WhatsApp', 'inbox-whatsapp-connect', 'btn-sm') + '</div>');
     setTimeout(() => void updateWhatsApp(), 0);
     const heading = '<div class="page-head"><div><h1>Bandeja</h1><p class="page-sub">Guarda borradores y mensajes manuales. Se sincronizan al usar la misma cuenta en el PC y el móvil.</p></div><div class="head-actions">' + (app.cloudUser ? app.btn('Sincronizar ahora', 'cloud-sync', 'btn-sm') : '') + app.assistantButton('inbox', '', 'Redactar con IA local') + '</div></div>';
@@ -151,6 +152,12 @@
 
   async function pairWhatsApp(button) {
     const details = button.closest('[data-whatsapp-pairing]');
+    if (!relay) {
+      const config = details.parentElement.querySelector('[data-whatsapp-config]');
+      config.open = true;
+      config.querySelector('[data-whatsapp-url]').focus();
+      return;
+    }
     const phone = details.querySelector('[data-whatsapp-phone]').value.trim().replace(/^\+/, '').replace(/[\s()-]/g, '');
     const output = details.querySelector('output');
     if (!/^[1-9]\d{6,14}$/.test(phone)) {

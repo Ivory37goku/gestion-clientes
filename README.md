@@ -40,6 +40,8 @@ Si todavía no has vinculado el ordenador y tienes WhatsApp en el mismo teléfon
 
 Las capturas de WhatsApp muestran una conexión simulada. La versión 1.0.62 incorpora la vinculación por número, el envío confirmado de borradores y el conector para Android y web. También corrige la apertura de la Bandeja en instalaciones nuevas.
 
+Desde la versión 1.0.63, **Vincular con número** aparece también antes de configurar el conector. Si pulsas **Obtener código** en ese estado, la Bandeja abre los ajustes del conector para que puedas completarlos.
+
 ## Vista general
 
 ### Identidad de empresa
