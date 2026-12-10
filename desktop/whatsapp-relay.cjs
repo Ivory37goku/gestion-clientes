@@ -3,7 +3,7 @@ const { timingSafeEqual } = require('node:crypto');
 
 const origins = new Set(['https://ivory37goku.github.io', 'https://appassets.androidplatform.net']);
 
-function startWhatsAppRelay(secret, port, getService) {
+function startWhatsAppRelay(secret, port, getService, listIncoming, host = '127.0.0.1') {
   const expected = Buffer.from('Bearer ' + secret);
   return createServer(async (request, response) => {
     const origin = request.headers.origin;
@@ -13,6 +13,7 @@ function startWhatsAppRelay(secret, port, getService) {
     };
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Vary', 'Origin');
+    if (request.method === 'GET' && request.url === '/health') return respond(200, { ok: true });
     if (!origins.has(origin)) return respond(403, {});
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
@@ -23,6 +24,9 @@ function startWhatsAppRelay(secret, port, getService) {
     try {
       const service = await getService();
       if (request.url === '/status' && request.method === 'GET') return respond(200, service.snapshot());
+      if (request.url === '/messages' && request.method === 'GET') {
+        return respond(200, { messages: listIncoming ? listIncoming() : [] });
+      }
       if (request.url === '/connect' && request.method === 'POST') return respond(200, service.connect());
       if (['/send', '/pair'].includes(request.url) && request.method === 'POST') {
         const chunks = [];
@@ -45,7 +49,7 @@ function startWhatsAppRelay(secret, port, getService) {
     } catch (_) {
       return respond(502, {});
     }
-  }).listen(port, '127.0.0.1');
+  }).listen(port, host);
 }
 
 module.exports = { startWhatsAppRelay };

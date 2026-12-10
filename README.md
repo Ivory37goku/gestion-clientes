@@ -42,6 +42,12 @@ Las capturas de WhatsApp muestran una conexión simulada. La versión 1.0.62 inc
 
 En Android y web, **Obtener código** aparece tras guardar el conector del ordenador, que genera el código mediante la sesión de escritorio. Para abrir un borrador directamente en WhatsApp, usa **Revisar en WhatsApp** desde la conversación.
 
+### Conector en un servidor, con el PC apagado
+
+El mismo conector puede ejecutarse en una máquina Linux con Node.js 22.13 o posterior. Instala las dependencias con `npm ci --omit=dev`. Ejecuta `node scripts/whatsapp-server.mjs` con `GC_WHATSAPP_RELAY_TOKEN` y `GC_WHATSAPP_DATA` configuradas. Usa un usuario de servicio con acceso exclusivo a ese directorio persistente y configura el proceso para que arranque con el servidor. El servicio escucha en `127.0.0.1:47125`. Publica esa dirección mediante un proxy HTTPS e introduce su URL y la clave en el conector de la Bandeja.
+
+Vincula WhatsApp desde el móvil con el código por número. Una vez conectado, el servicio conserva los últimos 500 mensajes directos de texto recibidos. En la Bandeja, **Traer mensajes de WhatsApp** los incorpora a las fichas que coincidan por teléfono. Puedes guardar y enviar borradores desde esas fichas.
+
 ## Vista general
 
 ### Identidad de empresa

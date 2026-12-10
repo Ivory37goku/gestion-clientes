@@ -129,14 +129,57 @@
         const send = url && (nativeWhatsApp || relay) ? app.btn('Enviar por WhatsApp', 'inbox-whatsapp-send', 'btn-sm',
           ' data-id="' + app.esc(message.id) + '"' + (status === 'pending' ? ' disabled' : '')) +
           '<div role="status" data-whatsapp-send-status>' + app.esc(whatsappSendLabels[status] || '') + '</div>' : '';
-        return '<div class="inbox-message"><strong>' + (message.draft ? 'Borrador' : 'Mensaje recibido · registro manual') + '</strong><p>' + app.esc(message.text) + '</p>' +
+        return '<div class="inbox-message"><strong>' + (message.draft ? 'Borrador' : message.id.startsWith('wa-') ? 'Mensaje recibido · WhatsApp' : 'Mensaje recibido · registro manual') + '</strong><p>' + app.esc(message.text) + '</p>' +
           (url ? '<a class="btn btn-sm" href="' + app.esc(url) + '" target="_blank" rel="noopener">Revisar en WhatsApp</a>' : '') + send + '</div>';
       }).join('');
       const link = contact ? app.btn('Abrir ficha', 'detail', 'btn-sm', ' data-type="' + (client ? 'client' : 'lead') + '" data-id="' + app.esc(contact.id) + '"') : '<span class="muted">Ficha no disponible</span>';
       const form = '<form class="inbox-message-form" data-thread-id="' + app.esc(thread.id) + '"><div class="field"><label>Tipo<select name="direction"><option value="incoming">Mensaje recibido</option><option value="draft">Borrador de respuesta</option></select></label></div><div class="field"><label>Texto<textarea name="text" required maxlength="4000" rows="3"></textarea></label></div><button type="submit" class="btn btn-sm">Guardar en bandeja</button></form>';
       return app.card(contact && (contact.name || contact.company) || 'Conversación', '<div class="inbox-history">' + messages + '</div>' + form, 'WhatsApp', link);
     }).join('');
-    return heading + connection + app.card('Nueva conversación manual', create) + rows;
+    const refresh = relay ? app.card('Mensajes recibidos', app.btn('Traer mensajes de WhatsApp', 'inbox-whatsapp-receive', 'btn-sm')) : '';
+    return heading + connection + refresh + app.card('Nueva conversación manual', create) + rows;
+  }
+
+  async function receiveWhatsApp(button) {
+    if (!relay || button.disabled) return;
+    button.disabled = true;
+    try {
+      const { messages } = await relayRequest('/messages');
+      if (!Array.isArray(messages)) throw new Error();
+      const phones = new Map();
+      for (const [type, records] of [['lead', app.data.leads], ['client', app.data.clients]]) {
+        for (const record of records) {
+          const url = app.whatsappUrl(record.phone, '');
+          if (url) phones.set(new URL(url).pathname.slice(1), { type, contactId: record.id });
+        }
+      }
+      const known = new Set(app.data.inbox.map(row => row.id));
+      const entries = [];
+      let unmatched = 0;
+      for (const message of messages.slice(0, 500)) {
+        if (!message || !/^[a-f0-9]{64}$/.test(message.id) ||
+            typeof message.text !== 'string' || !message.text.trim() || message.text.length > 4000) continue;
+        const id = 'wa-' + message.id;
+        if (known.has(id)) continue;
+        const contact = phones.get(message.phone);
+        if (!contact) { unmatched += 1; continue; }
+        const timestamp = new Date(Number(message.timestamp) * 1000);
+        if (!Number.isFinite(timestamp.getTime())) continue;
+        const createdAt = timestamp.toISOString();
+        entries.push({ ...contact, id, text: message.text, draft: false, createdAt, updatedAt: createdAt });
+        known.add(id);
+      }
+      if (entries.length) {
+        if (!app.commitChange(() => { app.data.inbox.push(...entries); })) return;
+        app.render();
+      }
+      app.toast((entries.length ? 'Mensajes importados: ' + entries.length + '.' : 'No hay mensajes nuevos para tus fichas.') +
+        (unmatched ? ' Sin ficha vinculada: ' + unmatched + '.' : ''));
+    } catch (_) {
+      app.toast('No se pudieron traer los mensajes. Comprueba el conector de WhatsApp.', 'bad');
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async function sendWhatsApp(button) {
@@ -325,6 +368,10 @@
   }
 
   function handleContactosAction(action, target) {
+    if (action === 'inbox-whatsapp-receive') {
+      void receiveWhatsApp(target);
+      return true;
+    }
     if (action === 'inbox-whatsapp-pair') {
       void pairWhatsApp(target);
       return true;

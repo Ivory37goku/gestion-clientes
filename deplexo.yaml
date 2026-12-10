@@ -1,0 +1,7 @@
+version: 1
+type: web
+build:
+  framework: dockerfile
+  dockerfile: Dockerfile.whatsapp
+run:
+  port: 8080

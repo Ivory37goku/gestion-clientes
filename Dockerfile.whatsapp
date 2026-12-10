@@ -1,0 +1,8 @@
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY desktop/whatsapp.mjs desktop/whatsapp-relay.cjs ./desktop/
+COPY scripts/whatsapp-server.mjs ./scripts/
+ENV NODE_ENV=production GC_WHATSAPP_HOST=0.0.0.0 GC_WHATSAPP_DATA=/data/whatsapp
+CMD ["node", "--max-old-space-size=64", "scripts/whatsapp-server.mjs"]
