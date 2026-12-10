@@ -24,7 +24,7 @@ function startWhatsAppRelay(secret, port, getService) {
       const service = await getService();
       if (request.url === '/status' && request.method === 'GET') return respond(200, service.snapshot());
       if (request.url === '/connect' && request.method === 'POST') return respond(200, service.connect());
-      if (request.url === '/send' && request.method === 'POST') {
+      if (['/send', '/pair'].includes(request.url) && request.method === 'POST') {
         const chunks = [];
         let length = 0;
         for await (const chunk of request) {
@@ -36,8 +36,9 @@ function startWhatsAppRelay(secret, port, getService) {
         try { payload = JSON.parse(Buffer.concat(chunks).toString()); }
         catch (_) { return respond(400, {}); }
         const { phone, message } = payload || {};
-        if (typeof phone !== 'string' || !/^[1-9]\d{6,14}$/.test(phone) ||
-            typeof message !== 'string' || !message.trim() || message.length > 4000) return respond(400, {});
+        if (typeof phone !== 'string' || !/^[1-9]\d{6,14}$/.test(phone)) return respond(400, {});
+        if (request.url === '/pair') return respond(200, { code: await service.pair(phone) });
+        if (typeof message !== 'string' || !message.trim() || message.length > 4000) return respond(400, {});
         return respond(200, { sent: await service.send(phone, message) });
       }
       return respond(404, {});

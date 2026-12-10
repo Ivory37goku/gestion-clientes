@@ -34,9 +34,11 @@ Estas versiones usan la sesión de Baileys del ordenador. Mantén Gestión Clien
 
 En el móvil o navegador, abre **Bandeja → Conector del ordenador**, introduce la dirección HTTPS y la misma clave y pulsa **Guardar conector**. La dirección debe ser la raíz del host HTTPS, por ejemplo `https://whatsapp.example.com`. Pulsa **Conectar WhatsApp** si la sesión está detenida. El navegador conserva la configuración durante la sesión de esa pestaña. La app del ordenador guarda localmente las credenciales de WhatsApp.
 
-![Configuración del conector de WhatsApp en la Bandeja móvil](screenshots/whatsapp-movil.png)
+Si todavía no has vinculado el ordenador y tienes WhatsApp en el mismo teléfono, usa **Vincular con número → Obtener código** en la Bandeja. Introduce tu número con el prefijo del país. Cambia a WhatsApp, abre **Dispositivos vinculados → Vincular un dispositivo → Vincular con número de teléfono** e introduce el código de ocho caracteres. Si el EXE ya muestra **WhatsApp conectado**, el móvil puede usar esa sesión mediante el conector.
 
-Las capturas de WhatsApp muestran una conexión simulada. La versión 1.0.61 añade la vinculación y el envío confirmado de borradores, incorpora el conector en Android y web y corrige la apertura de la Bandeja en instalaciones nuevas.
+![Vinculación por número en la Bandeja móvil](screenshots/whatsapp-movil.png)
+
+Las capturas de WhatsApp muestran una conexión simulada. La versión 1.0.62 incorpora la vinculación por número, el envío confirmado de borradores y el conector para Android y web. También corrige la apertura de la Bandeja en instalaciones nuevas.
 
 ## Vista general
 

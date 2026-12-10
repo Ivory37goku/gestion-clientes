@@ -45,6 +45,11 @@
     else image.removeAttribute('src');
     panel.querySelector('[data-action="inbox-whatsapp-connect"]').hidden =
       (!nativeWhatsApp && !relay) || ['connecting', 'connected'].includes(result.status);
+    const pairing = panel.querySelector('[data-whatsapp-pairing]');
+    if (pairing) {
+      pairing.hidden = !relay || result.status === 'connected';
+      if (result.status === 'connected' || result.status === 'error') pairing.querySelector('output').textContent = '';
+    }
     if (whatsappPolling) return;
     if (['connecting', 'connected'].includes(result.status)) {
       whatsappPolling = true;
@@ -88,9 +93,13 @@
       '<details><summary>Conector del ordenador</summary><div class="field"><label>Dirección HTTPS<input type="url" data-whatsapp-url value="' +
       app.esc(relay?.url || '') + '"></label></div><div class="field"><label>Clave de acceso<input type="password" data-whatsapp-token autocomplete="off"></label></div>' +
       app.btn('Guardar conector', 'inbox-whatsapp-configure', 'btn-sm') + '</details>';
+    const pairing = nativeWhatsApp ? '' :
+      '<details hidden data-whatsapp-pairing><summary>Vincular con número</summary><div class="field">' +
+      '<label>Número de WhatsApp con prefijo internacional<input type="tel" inputmode="tel" data-whatsapp-phone placeholder="+34"></label></div>' +
+      app.btn('Obtener código', 'inbox-whatsapp-pair', 'btn-sm') + '<div><output aria-live="polite"></output></div></details>';
     const connection = app.card('Conexión de WhatsApp',
       '<div id="inbox-whatsapp"><p role="status">Comprobando conexión</p>' +
-      config +
+      config + pairing +
       '<img hidden alt="QR para Dispositivos vinculados de WhatsApp" width="320" height="320">' +
       app.btn('Conectar WhatsApp', 'inbox-whatsapp-connect', 'btn-sm') + '</div>');
     setTimeout(() => void updateWhatsApp(), 0);
@@ -135,6 +144,28 @@
       if (sent === false) app.toast('No se pudo enviar. Comprueba la conexión y el número.', 'bad');
     } catch (_) {
       app.toast('No se pudo enviar el mensaje por WhatsApp.', 'bad');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function pairWhatsApp(button) {
+    const details = button.closest('[data-whatsapp-pairing]');
+    const phone = details.querySelector('[data-whatsapp-phone]').value.trim().replace(/^\+/, '').replace(/[\s()-]/g, '');
+    const output = details.querySelector('output');
+    if (!/^[1-9]\d{6,14}$/.test(phone)) {
+      output.textContent = 'Introduce el número con su prefijo internacional.';
+      return;
+    }
+    button.disabled = true;
+    output.textContent = 'Solicitando código…';
+    try {
+      const { code } = await relayRequest('/pair', { phone });
+      if (!code) throw new Error();
+      output.textContent = 'Código: ' + code + '. En WhatsApp, abre Dispositivos vinculados, pulsa Vincular un dispositivo y elige Vincular con número de teléfono.';
+      void updateWhatsApp();
+    } catch (_) {
+      output.textContent = 'No se pudo obtener el código. Comprueba el conector y vuelve a intentarlo.';
     } finally {
       button.disabled = false;
     }
@@ -278,6 +309,10 @@
   }
 
   function handleContactosAction(action, target) {
+    if (action === 'inbox-whatsapp-pair') {
+      void pairWhatsApp(target);
+      return true;
+    }
     if (action === 'inbox-whatsapp-configure') {
       const panel = target.closest('#inbox-whatsapp');
       try {
