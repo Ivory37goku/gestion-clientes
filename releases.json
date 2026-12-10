@@ -3,6 +3,43 @@
   "repository": "Ivory37goku/gestion-clientes",
   "releases": [
     {
+      "tag_name": "v1.0.61",
+      "published_at": "2026-12-10T18:25:42Z",
+      "body": "El APK principal conserva la firma del APK firmado con GitHub Actions.\n\n**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.60...v1.0.61",
+      "assets": [
+        {
+          "name": "gestion-clientes-1.0.61-android.apk",
+          "state": "uploaded",
+          "size": 1604951,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.61/gestion-clientes-1.0.61-android.apk"
+        },
+        {
+          "name": "gestion-clientes-1.0.61-linux-amd64.deb",
+          "state": "uploaded",
+          "size": 106752184,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.61/gestion-clientes-1.0.61-linux-amd64.deb"
+        },
+        {
+          "name": "gestion-clientes-1.0.61-linux-x64.AppImage",
+          "state": "uploaded",
+          "size": 131353359,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.61/gestion-clientes-1.0.61-linux-x64.AppImage"
+        },
+        {
+          "name": "gestion-clientes-1.0.61-linux-x86_64.rpm",
+          "state": "uploaded",
+          "size": 100631439,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.61/gestion-clientes-1.0.61-linux-x86_64.rpm"
+        },
+        {
+          "name": "gestion-clientes-1.0.61-windows.exe",
+          "state": "uploaded",
+          "size": 124763220,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.61/gestion-clientes-1.0.61-windows.exe"
+        }
+      ]
+    },
+    {
       "tag_name": "v1.0.60",
       "published_at": "2026-12-04T11:59:20Z",
       "body": "El APK principal conserva la firma del APK firmado con GitHub Actions.\n\n**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.59...v1.0.60",
