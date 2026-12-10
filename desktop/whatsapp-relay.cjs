@@ -1,0 +1,50 @@
+const { createServer } = require('node:http');
+const { timingSafeEqual } = require('node:crypto');
+
+const origins = new Set(['https://ivory37goku.github.io', 'https://appassets.androidplatform.net']);
+
+function startWhatsAppRelay(secret, port, getService) {
+  const expected = Buffer.from('Bearer ' + secret);
+  return createServer(async (request, response) => {
+    const origin = request.headers.origin;
+    const respond = (status, data) => {
+      response.writeHead(status, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(data));
+    };
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('Vary', 'Origin');
+    if (!origins.has(origin)) return respond(403, {});
+    response.setHeader('Access-Control-Allow-Origin', origin);
+    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    if (request.method === 'OPTIONS') return respond(200, {});
+    const supplied = Buffer.from(request.headers.authorization || '');
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return respond(401, {});
+    try {
+      const service = await getService();
+      if (request.url === '/status' && request.method === 'GET') return respond(200, service.snapshot());
+      if (request.url === '/connect' && request.method === 'POST') return respond(200, service.connect());
+      if (request.url === '/send' && request.method === 'POST') {
+        const chunks = [];
+        let length = 0;
+        for await (const chunk of request) {
+          length += chunk.length;
+          if (length > 32000) { request.resume(); return respond(413, {}); }
+          chunks.push(chunk);
+        }
+        let payload;
+        try { payload = JSON.parse(Buffer.concat(chunks).toString()); }
+        catch (_) { return respond(400, {}); }
+        const { phone, message } = payload || {};
+        if (typeof phone !== 'string' || !/^[1-9]\d{6,14}$/.test(phone) ||
+            typeof message !== 'string' || !message.trim() || message.length > 4000) return respond(400, {});
+        return respond(200, { sent: await service.send(phone, message) });
+      }
+      return respond(404, {});
+    } catch (_) {
+      return respond(502, {});
+    }
+  }).listen(port, '127.0.0.1');
+}
+
+module.exports = { startWhatsAppRelay };

@@ -28,6 +28,7 @@ const iconPath = process.platform === 'linux' ? path.resolve(appRoot, 'icon-512.
 const userDataPath = app.getPath('userData');
 const storageShadowPath = path.join(userDataPath, 'web-storage-shadow.json');
 const hostedBootstrapPath = path.join(userDataPath, 'hosted-app-enabled');
+const localMode = process.argv.includes('--local-app');
 
 function isHostedApp(value) {
   try {
@@ -44,6 +45,54 @@ function isLocalApp(value) {
 }
 
 function isTrustedAppDocument(value) { return isHostedApp(value) || isLocalApp(value); }
+
+let whatsapp;
+let sendingWhatsApp = false;
+function isLocalMainFrame(event) {
+  return event.senderFrame === event.sender.mainFrame && isTrustedAppDocument(event.senderFrame?.url);
+}
+
+function getWhatsApp() {
+  if (!whatsapp) {
+    whatsapp = import('./whatsapp.mjs').then(({ createWhatsApp }) =>
+      createWhatsApp(path.join(userDataPath, 'whatsapp-session'))).catch(error => {
+      whatsapp = undefined;
+      throw error;
+    });
+  }
+  return whatsapp;
+}
+
+ipcMain.handle('gestionclientes:whatsapp', async (event, connect) => {
+  if (!isLocalMainFrame(event)) return null;
+  if (connect) return (await getWhatsApp()).connect();
+  if (!whatsapp) return { status: 'idle', qr: '' };
+  const service = await whatsapp;
+  return connect ? service.connect() : service.snapshot();
+});
+
+ipcMain.handle('gestionclientes:whatsapp-send', async (event, phone, message) => {
+  if (!isLocalMainFrame(event) || !whatsapp || sendingWhatsApp ||
+      typeof phone !== 'string' || !/^[1-9]\d{6,14}$/.test(phone) ||
+      typeof message !== 'string' || !message.trim() || message.length > 4000) return false;
+  sendingWhatsApp = true;
+  try {
+    const service = await whatsapp;
+    if (service.snapshot().status !== 'connected') return false;
+    const result = await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender), {
+      type: 'question',
+      title: 'Enviar por WhatsApp',
+      message: '¿Enviar a +' + phone + '?',
+      detail: message,
+      buttons: ['Cancelar', 'Enviar'],
+      defaultId: 0,
+      cancelId: 0
+    });
+    return result.response === 1 ? await service.send(phone, message) : null;
+  } finally {
+    sendingWhatsApp = false;
+  }
+});
 
 const shadowKeys = new Set([
   'gestion_clientes_data_v1', 'gestion_clientes_data_v1_owner', 'gestion_clientes_data_v1_theme',
@@ -174,6 +223,7 @@ function createWindow() {
   let localCaptureStarted = false;
 
   window.webContents.on('did-finish-load', async () => {
+    if (localMode) return;
     const currentUrl = window.webContents.getURL();
     if (localStateCaptured || localCaptureStarted || !isLocalApp(currentUrl)) return;
     localCaptureStarted = true;
@@ -198,12 +248,20 @@ function createWindow() {
     void window.loadURL(localAppUrl(true));
   });
 
-  if (localStateCaptured) window.loadURL(HOSTED_URL);
+  if (localMode) window.loadURL(localAppUrl(false));
+  else if (localStateCaptured) window.loadURL(HOSTED_URL);
   else window.loadURL(localAppUrl(false));
   return window;
 }
 
 app.whenReady().then(() => {
+  const relayToken = process.env.GC_WHATSAPP_RELAY_TOKEN;
+  if (relayToken && /^[A-Za-z0-9_-]{32,128}$/.test(relayToken)) {
+    const { startWhatsAppRelay } = require('./whatsapp-relay.cjs');
+    startWhatsAppRelay(relayToken, 47125, getWhatsApp).on('error', () => {
+      console.error('No se pudo abrir el puerto local 47125 para WhatsApp.');
+    });
+  }
   createWindow();
 
   app.on('activate', () => {

@@ -39,6 +39,8 @@ function needsDataRecovery(snapshot) {
 }
 
 contextBridge.exposeInMainWorld('GestionClientesDesktopBridge', {
+  whatsappStatus: (connect = false) => ipcRenderer.invoke('gestionclientes:whatsapp', connect === true),
+  whatsappSend: (phone, message) => ipcRenderer.invoke('gestionclientes:whatsapp-send', phone, message),
   saveLocalStorage: (snapshot) => {
     if (typeof snapshot === 'string' && snapshot.length <= 12 * 1024 * 1024) {
       ipcRenderer.send('gestionclientes:write-storage-shadow', snapshot);

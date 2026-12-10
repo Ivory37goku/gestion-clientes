@@ -18,6 +18,26 @@ Para ejecutar el AppImage, dale permiso de ejecución. Si tu distribución no ti
 
 Consulta las [notas de publicación](https://github.com/Ivory37goku/gestion-clientes/releases) para ver el historial de versiones.
 
+## WhatsApp desde la Bandeja
+
+En Windows y Linux, abre **Bandeja → Conectar WhatsApp**. La primera vez, escanea el QR desde **WhatsApp → Dispositivos vinculados → Vincular un dispositivo**. Si ya vinculaste el EXE, pulsa **Conectar WhatsApp** para recuperar la sesión guardada cuando arranques la app.
+
+1. Crea una conversación en **Bandeja** y vincúlala a un lead o cliente con teléfono.
+2. Escribe el mensaje, selecciona **Borrador de respuesta** y pulsa **Guardar en bandeja**.
+3. Pulsa **Enviar por WhatsApp**, comprueba el destinatario y confirma. **Revisar en WhatsApp** abre el borrador en la app de WhatsApp para enviarlo manualmente.
+
+![Estado de WhatsApp conectado en la Bandeja de escritorio](screenshots/whatsapp-escritorio.png)
+
+### Android, iPhone y web
+
+Estas versiones usan la sesión de Baileys del ordenador. Mantén Gestión Clientes abierto en ese equipo y configura un proxy HTTPS que reenvíe las peticiones a `127.0.0.1:47125`. Arranca Gestión Clientes con la variable `GC_WHATSAPP_RELAY_TOKEN` definida con una clave aleatoria de 32 a 128 caracteres, formada por letras, números, guiones y guiones bajos. Puedes generar una con `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`.
+
+En el móvil o navegador, abre **Bandeja → Conector del ordenador**, introduce la dirección HTTPS y la misma clave y pulsa **Guardar conector**. La dirección debe ser la raíz del host HTTPS, por ejemplo `https://whatsapp.example.com`. Pulsa **Conectar WhatsApp** si la sesión está detenida. El navegador conserva la configuración durante la sesión de esa pestaña. La app del ordenador guarda localmente las credenciales de WhatsApp.
+
+![Configuración del conector de WhatsApp en la Bandeja móvil](screenshots/whatsapp-movil.png)
+
+Las capturas de WhatsApp muestran una conexión simulada. La versión 1.0.61 añade la vinculación y el envío confirmado de borradores, incorpora el conector en Android y web y corrige la apertura de la Bandeja en instalaciones nuevas.
+
 ## Vista general
 
 ### Identidad de empresa

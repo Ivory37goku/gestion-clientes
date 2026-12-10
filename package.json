@@ -1,11 +1,12 @@
 {
   "name": "gestion-clientes",
-  "version": "1.0.60",
+  "version": "1.0.61",
   "private": true,
   "description": "Gestión de clientes, leads, obras, tareas y finanzas.",
   "main": "desktop/main.cjs",
   "scripts": {
     "start": "electron .",
+    "start:local": "electron . --local-app",
     "test": "node --test",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:linux": "electron-builder --linux AppImage --x64",
@@ -51,6 +52,8 @@
     "files": [
       "desktop/main.cjs",
       "desktop/preload.cjs",
+      "desktop/whatsapp.mjs",
+      "desktop/whatsapp-relay.cjs",
       "desktop/assets/icon.ico",
       "index.html",
       "core.js",
@@ -95,5 +98,9 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Gestión Clientes"
     }
+  },
+  "dependencies": {
+    "baileys": "7.2.0",
+    "qrcode": "1.5.4"
   }
 }

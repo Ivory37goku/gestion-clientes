@@ -2,6 +2,58 @@
   'use strict';
 
   const INBOX_KEY = 'gestion_clientes_inbox_v1';
+  const nativeWhatsApp = window.GestionClientesDesktopBridge?.whatsappStatus && window.GestionClientesDesktopBridge;
+  let relay;
+  try { relay = JSON.parse(sessionStorage.getItem('gc-whatsapp-relay') || 'null'); } catch (_) {}
+  async function relayRequest(path, payload) {
+    const response = await fetch(relay.url + path, {
+      method: payload === undefined ? 'GET' : 'POST',
+      headers: { Authorization: 'Bearer ' + relay.token, ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+      redirect: 'error',
+      cache: 'no-store'
+    });
+    if (!response.ok) throw new Error('Conector no disponible');
+    return response.json();
+  }
+  const whatsapp = nativeWhatsApp || {
+    whatsappStatus: (connect = false) => relay ? relayRequest(connect ? '/connect' : '/status', connect ? {} : undefined) : { status: 'idle' },
+    whatsappSend: async (phone, message) => {
+      if (!relay || !confirm('¿Enviar este borrador por WhatsApp a +' + phone + '?')) return null;
+      return (await relayRequest('/send', { phone, message })).sent;
+    }
+  };
+  const whatsappLabels = {
+    idle: 'Sin vincular',
+    connecting: 'Esperando conexión',
+    connected: 'WhatsApp conectado',
+    error: 'Conexión cerrada. Vuelve a conectar.'
+  };
+  let whatsappPolling = false;
+
+  async function updateWhatsApp(connect = false) {
+    const panel = document.getElementById('inbox-whatsapp');
+    if (!panel) return;
+    let result;
+    try { result = await whatsapp.whatsappStatus(connect); }
+    catch (_) { result = { status: 'error' }; }
+    if (!panel.isConnected || !result) return;
+    panel.querySelector('[role="status"]').textContent = whatsappLabels[result.status];
+    const image = panel.querySelector('img');
+    image.hidden = !result.qr;
+    if (result.qr) image.src = result.qr;
+    else image.removeAttribute('src');
+    panel.querySelector('[data-action="inbox-whatsapp-connect"]').hidden =
+      (!nativeWhatsApp && !relay) || ['connecting', 'connected'].includes(result.status);
+    if (whatsappPolling) return;
+    if (['connecting', 'connected'].includes(result.status)) {
+      whatsappPolling = true;
+      setTimeout(() => {
+        whatsappPolling = false;
+        void updateWhatsApp();
+      }, 1000);
+    }
+  }
   app.TITLES.inbox = 'Bandeja';
   function migrateInbox() {
     try {
@@ -32,6 +84,16 @@
   }
 
   function renderInbox() {
+    const config = nativeWhatsApp ? '' :
+      '<details><summary>Conector del ordenador</summary><div class="field"><label>Dirección HTTPS<input type="url" data-whatsapp-url value="' +
+      app.esc(relay?.url || '') + '"></label></div><div class="field"><label>Clave de acceso<input type="password" data-whatsapp-token autocomplete="off"></label></div>' +
+      app.btn('Guardar conector', 'inbox-whatsapp-configure', 'btn-sm') + '</details>';
+    const connection = app.card('Conexión de WhatsApp',
+      '<div id="inbox-whatsapp"><p role="status">Comprobando conexión</p>' +
+      config +
+      '<img hidden alt="QR para Dispositivos vinculados de WhatsApp" width="320" height="320">' +
+      app.btn('Conectar WhatsApp', 'inbox-whatsapp-connect', 'btn-sm') + '</div>');
+    setTimeout(() => void updateWhatsApp(), 0);
     const heading = '<div class="page-head"><div><h1>Bandeja</h1><p class="page-sub">Guarda borradores y mensajes manuales. Se sincronizan al usar la misma cuenta en el PC y el móvil.</p></div><div class="head-actions">' + (app.cloudUser ? app.btn('Sincronizar ahora', 'cloud-sync', 'btn-sm') : '') + app.assistantButton('inbox', '', 'Redactar con IA local') + '</div></div>';
     let threads;
     try { threads = readInbox(); }
@@ -46,14 +108,36 @@
       const contact = client || lead;
       const messages = thread.messages.map(message => {
         const url = message.draft && contact && app.whatsappUrl(contact.phone, message.text);
+        const send = url && (nativeWhatsApp || relay) ? app.btn('Enviar por WhatsApp', 'inbox-whatsapp-send', 'btn-sm',
+          ' data-id="' + app.esc(message.id) + '"') : '';
         return '<div class="inbox-message"><strong>' + (message.draft ? 'Borrador' : 'Mensaje recibido · registro manual') + '</strong><p>' + app.esc(message.text) + '</p>' +
-          (url ? '<a class="btn btn-sm" href="' + app.esc(url) + '" target="_blank" rel="noopener">Revisar en WhatsApp</a>' : '') + '</div>';
+          (url ? '<a class="btn btn-sm" href="' + app.esc(url) + '" target="_blank" rel="noopener">Revisar en WhatsApp</a>' : '') + send + '</div>';
       }).join('');
       const link = contact ? app.btn('Abrir ficha', 'detail', 'btn-sm', ' data-type="' + (client ? 'client' : 'lead') + '" data-id="' + app.esc(contact.id) + '"') : '<span class="muted">Ficha no disponible</span>';
       const form = '<form class="inbox-message-form" data-thread-id="' + app.esc(thread.id) + '"><div class="field"><label>Tipo<select name="direction"><option value="incoming">Mensaje recibido</option><option value="draft">Borrador de respuesta</option></select></label></div><div class="field"><label>Texto<textarea name="text" required maxlength="4000" rows="3"></textarea></label></div><button type="submit" class="btn btn-sm">Guardar en bandeja</button></form>';
       return app.card(contact && (contact.name || contact.company) || 'Conversación', '<div class="inbox-history">' + messages + '</div>' + form, 'WhatsApp', link);
     }).join('');
-    return heading + app.card('Nueva conversación manual', create) + rows;
+    return heading + connection + app.card('Nueva conversación manual', create) + rows;
+  }
+
+  async function sendWhatsApp(button) {
+    const draft = app.data.inbox.find(row => row.id === button.dataset.id && row.draft);
+    if (!draft || button.disabled) return;
+    const lead = draft.type === 'lead' && app.data.leads.find(row => row.id === draft.contactId);
+    const clientId = draft.type === 'client' ? draft.contactId : lead?.clientId;
+    const contact = app.data.clients.find(row => row.id === clientId) || lead;
+    const url = contact && app.whatsappUrl(contact.phone, '');
+    if (!url) return;
+    button.disabled = true;
+    try {
+      const sent = await whatsapp.whatsappSend(new URL(url).pathname.slice(1), draft.text);
+      if (sent === true) app.toast('Mensaje enviado por WhatsApp.');
+      if (sent === false) app.toast('No se pudo enviar. Comprueba la conexión y el número.', 'bad');
+    } catch (_) {
+      app.toast('No se pudo enviar el mensaje por WhatsApp.', 'bad');
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function saveInboxForm(form) {
@@ -194,6 +278,29 @@
   }
 
   function handleContactosAction(action, target) {
+    if (action === 'inbox-whatsapp-configure') {
+      const panel = target.closest('#inbox-whatsapp');
+      try {
+        const url = new URL(panel.querySelector('[data-whatsapp-url]').value);
+        const token = panel.querySelector('[data-whatsapp-token]').value.trim();
+        if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+            url.pathname !== '/' || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error();
+        relay = { url: url.origin, token };
+        try { sessionStorage.setItem('gc-whatsapp-relay', JSON.stringify(relay)); } catch (_) {}
+        app.render();
+      } catch (_) {
+        app.toast('Introduce la dirección HTTPS y la clave del conector.', 'bad');
+      }
+      return true;
+    }
+    if (action === 'inbox-whatsapp-connect') {
+      void updateWhatsApp(true);
+      return true;
+    }
+    if (action === 'inbox-whatsapp-send') {
+      void sendWhatsApp(target);
+      return true;
+    }
     if (action === 'contact-snooze') {
       const lead = app.data.leads.find(item => item.id === target.dataset.id);
       if (!lead) return true;
