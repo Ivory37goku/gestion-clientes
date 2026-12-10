@@ -2,6 +2,13 @@
   'use strict';
 
   const INBOX_KEY = 'gestion_clientes_inbox_v1';
+  const whatsappSends = new Map();
+  const whatsappSendLabels = {
+    pending: 'Enviando por WhatsApp…',
+    sent: 'Mensaje enviado por WhatsApp.',
+    cancelled: 'Envío cancelado.',
+    failed: 'No se pudo confirmar el envío. Revisa la conversación en WhatsApp antes de repetirlo.'
+  };
   const nativeWhatsApp = window.GestionClientesDesktopBridge?.whatsappStatus && window.GestionClientesDesktopBridge;
   let relay;
   try { relay = JSON.parse(sessionStorage.getItem('gc-whatsapp-relay') || 'null'); } catch (_) {}
@@ -118,8 +125,10 @@
       const contact = client || lead;
       const messages = thread.messages.map(message => {
         const url = message.draft && contact && app.whatsappUrl(contact.phone, message.text);
+        const status = whatsappSends.get(message.id);
         const send = url && (nativeWhatsApp || relay) ? app.btn('Enviar por WhatsApp', 'inbox-whatsapp-send', 'btn-sm',
-          ' data-id="' + app.esc(message.id) + '"') : '';
+          ' data-id="' + app.esc(message.id) + '"' + (status === 'pending' ? ' disabled' : '')) +
+          '<div role="status" data-whatsapp-send-status>' + app.esc(whatsappSendLabels[status] || '') + '</div>' : '';
         return '<div class="inbox-message"><strong>' + (message.draft ? 'Borrador' : 'Mensaje recibido · registro manual') + '</strong><p>' + app.esc(message.text) + '</p>' +
           (url ? '<a class="btn btn-sm" href="' + app.esc(url) + '" target="_blank" rel="noopener">Revisar en WhatsApp</a>' : '') + send + '</div>';
       }).join('');
@@ -132,21 +141,26 @@
 
   async function sendWhatsApp(button) {
     const draft = app.data.inbox.find(row => row.id === button.dataset.id && row.draft);
-    if (!draft || button.disabled) return;
+    if (!draft || whatsappSends.get(draft.id) === 'pending') return;
     const lead = draft.type === 'lead' && app.data.leads.find(row => row.id === draft.contactId);
     const clientId = draft.type === 'client' ? draft.contactId : lead?.clientId;
     const contact = app.data.clients.find(row => row.id === clientId) || lead;
     const url = contact && app.whatsappUrl(contact.phone, '');
     if (!url) return;
-    button.disabled = true;
+    function showStatus(status) {
+      whatsappSends.set(draft.id, status);
+      const currentButton = Array.from(document.querySelectorAll('[data-action="inbox-whatsapp-send"]'))
+        .find(item => item.dataset.id === draft.id);
+      if (!currentButton) return;
+      currentButton.disabled = status === 'pending';
+      currentButton.parentElement.querySelector('[data-whatsapp-send-status]').textContent = whatsappSendLabels[status];
+    }
+    showStatus('pending');
     try {
       const sent = await whatsapp.whatsappSend(new URL(url).pathname.slice(1), draft.text);
-      if (sent === true) app.toast('Mensaje enviado por WhatsApp.');
-      if (sent === false) app.toast('No se pudo enviar. Comprueba la conexión y el número.', 'bad');
+      showStatus(sent === true ? 'sent' : sent === null ? 'cancelled' : 'failed');
     } catch (_) {
-      app.toast('No se pudo enviar el mensaje por WhatsApp.', 'bad');
-    } finally {
-      button.disabled = false;
+      showStatus('failed');
     }
   }
 
