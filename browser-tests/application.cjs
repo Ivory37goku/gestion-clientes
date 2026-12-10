@@ -37,6 +37,34 @@ test('opens mobile navigation and reaches the agenda', async (t) => {
   await page.getByRole('heading', { name: 'Agenda', exact: true }).waitFor();
 });
 
+test('offers WhatsApp pairing only when the desktop connector is configured', async (t) => {
+  const { page, url } = await openApp(t);
+  const requests = [];
+  await page.route('https://whatsapp.example.test/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === '/pair') requests.push(request.postDataJSON());
+    await route.fulfill({ json: path === '/pair' ? { code: 'TEST1234' } : { status: 'idle' } });
+  });
+  await page.goto(url);
+  await page.locator('button.nav-item[data-view="inbox"]').click();
+  const panel = page.locator('#inbox-whatsapp');
+  const config = panel.locator('[data-whatsapp-config]');
+  const pairing = panel.locator('[data-whatsapp-pairing]');
+  assert.equal(await pairing.count(), 0);
+  assert.equal(await config.getAttribute('open'), null);
+  await panel.getByText('Conector del ordenador (opcional)', { exact: true }).click();
+  await panel.getByLabel('Dirección HTTPS').fill('https://whatsapp.example.test');
+  await panel.getByLabel('Clave de acceso').fill('a'.repeat(32));
+  await panel.getByRole('button', { name: 'Guardar conector' }).click();
+  await panel.getByText('Vincular con número', { exact: true }).click();
+  await panel.getByLabel('Número de WhatsApp con prefijo internacional').fill('+34 600 123 456');
+  await panel.getByRole('button', { name: 'Obtener código' }).click();
+  await pairing.getByText(/Código: TEST1234/).waitFor();
+  assert.equal(await config.getAttribute('open'), null);
+  assert.deepEqual(requests, [{ phone: '34600123456' }]);
+});
+
 test('shows a due lead in Modo llamadas and opens a prefilled contact form', async (t) => {
   const { page, url } = await openApp(t);
   await page.goto(url);
