@@ -3,6 +3,43 @@
   "repository": "Ivory37goku/gestion-clientes",
   "releases": [
     {
+      "tag_name": "v1.0.67",
+      "published_at": "2026-12-11T23:10:22Z",
+      "body": "El APK principal conserva la firma del APK firmado con GitHub Actions.\n\n**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.66...v1.0.67",
+      "assets": [
+        {
+          "name": "gestion-clientes-1.0.67-android.apk",
+          "state": "uploaded",
+          "size": 1606127,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-android.apk"
+        },
+        {
+          "name": "gestion-clientes-1.0.67-linux-amd64.deb",
+          "state": "uploaded",
+          "size": 106753312,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-amd64.deb"
+        },
+        {
+          "name": "gestion-clientes-1.0.67-linux-x64.AppImage",
+          "state": "uploaded",
+          "size": 131353300,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-x64.AppImage"
+        },
+        {
+          "name": "gestion-clientes-1.0.67-linux-x86_64.rpm",
+          "state": "uploaded",
+          "size": 100632818,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-x86_64.rpm"
+        },
+        {
+          "name": "gestion-clientes-1.0.67-windows.exe",
+          "state": "uploaded",
+          "size": 124764265,
+          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-windows.exe"
+        }
+      ]
+    },
+    {
       "tag_name": "v1.0.66",
       "published_at": "2026-12-11T18:51:58Z",
       "body": "El APK principal conserva la firma del APK firmado con GitHub Actions.\n\n## What's Changed\n* gestion-clientes: mejoras verificadas de la auditoría by @Ivory37goku in https://github.com/Ivory37goku/gestion-clientes/pull/12\n\n\n**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.65...v1.0.66",
@@ -783,25 +820,6 @@
           "state": "uploaded",
           "size": 121790887,
           "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.36/gestion-clientes-1.0.36-windows.exe"
-        }
-      ]
-    },
-    {
-      "tag_name": "v1.0.35",
-      "published_at": "2026-11-29T09:51:36Z",
-      "body": "**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.34...v1.0.35",
-      "assets": [
-        {
-          "name": "gestion-clientes-1.0.35-android.apk",
-          "state": "uploaded",
-          "size": 1622981,
-          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.35/gestion-clientes-1.0.35-android.apk"
-        },
-        {
-          "name": "gestion-clientes-1.0.35-windows.exe",
-          "state": "uploaded",
-          "size": 121790856,
-          "browser_download_url": "https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.35/gestion-clientes-1.0.35-windows.exe"
         }
       ]
     }
