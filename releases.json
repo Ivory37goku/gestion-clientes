@@ -5,7 +5,7 @@
     {
       "tag_name": "v1.0.67",
       "published_at": "2026-12-11T23:10:22Z",
-      "body": "El APK principal conserva la firma del APK firmado con GitHub Actions.\n\n**Full Changelog**: https://github.com/Ivory37goku/gestion-clientes/compare/v1.0.66...v1.0.67",
+      "body": "## Descargas\r\n\r\n- [Android](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-android.apk)\r\n- [Windows x64](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-windows.exe)\r\n- [Linux · DEB para Ubuntu, Debian y Mint](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-amd64.deb)\r\n- [Linux · RPM para Fedora](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-x86_64.rpm)\r\n- [Linux · AppImage portátil](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-x64.AppImage)\r\n\r\n## Qué cambió\r\n\r\n- APK generado y verificado durante la compilación, con la firma de producción.\r\n- WebView bloquea el acceso entre archivos locales.\r\n- La Bandeja muestra el resultado del envío y solo ofrece el código cuando el conector está configurado.\r\n- Las copias JSON parciales conservan las colecciones que el archivo no incluye.\r\n\r\n[Abrir el catálogo de Creaciones](https://creaciones.widelemon6.chatgpt.site)\r\n",
       "assets": [
         {
           "name": "gestion-clientes-1.0.67-android.apk",
