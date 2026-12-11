@@ -4,14 +4,21 @@ CRM y panel de operaciones para gestionar leads, clientes, instalaciones, presup
 
 Gestión Clientes comparte el acceso con **Control Laboral**. Cada aplicación sincroniza sus registros en su propia tabla privada en Cloudflare D1.
 
+## Gestión Clientes 1.0.67
+
+- El APK firmado se genera durante la compilación y se publica en GitHub Releases. La web y sus actualizaciones se publican por separado.
+- WebView bloquea el acceso entre archivos locales.
+- La Bandeja muestra el resultado del envío junto al borrador. El código de vinculación aparece cuando ya está configurado el conector del ordenador.
+- La restauración admite copias JSON parciales y conserva las colecciones que el archivo no incluye.
+
 ## Descarga e instalación
 
 | Plataforma | Cómo instalar |
 | --- | --- |
 | Web / PWA | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) e instalarla desde el navegador. |
-| Android | [Abrir la última publicación](https://github.com/Ivory37goku/gestion-clientes/releases/latest) y descargar el archivo `-android.apk`. |
-| Windows x64 | [Abrir la última publicación](https://github.com/Ivory37goku/gestion-clientes/releases/latest) y ejecutar el instalador `-windows.exe`. |
-| Linux x86-64 | [Abrir la última publicación](https://github.com/Ivory37goku/gestion-clientes/releases/latest) y elegir el paquete `-linux-amd64.deb` para Debian o Ubuntu, o el archivo `-linux-x64.AppImage`. |
+| Android | [Descargar APK](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-android.apk) |
+| Windows x64 | [Descargar instalador](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-windows.exe) |
+| Linux x86-64 | [DEB · Ubuntu, Debian y Mint](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-amd64.deb) · [RPM · Fedora](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-x86_64.rpm) · [AppImage · portátil](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-x64.AppImage) |
 | iPhone / iPad | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) en Safari y pulsar **Compartir → Añadir a pantalla de inicio**. |
 
 Para ejecutar el AppImage, dale permiso de ejecución. Si tu distribución no tiene FUSE, puedes usar `--appimage-extract-and-run`.
@@ -38,7 +45,7 @@ Si todavía no has vinculado el ordenador y tienes WhatsApp en el mismo teléfon
 
 ![Vinculación por número en la Bandeja móvil](screenshots/whatsapp-movil.png)
 
-Las capturas de WhatsApp muestran una conexión simulada. La versión 1.0.62 incorpora la vinculación por número, el envío confirmado de borradores y el conector para Android y web. También corrige la apertura de la Bandeja en instalaciones nuevas.
+Las capturas de WhatsApp usan una conexión simulada.
 
 En Android y web, **Obtener código** aparece tras guardar el conector del ordenador, que genera el código mediante la sesión de escritorio. Para abrir un borrador directamente en WhatsApp, usa **Revisar en WhatsApp** desde la conversación.
 
