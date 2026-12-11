@@ -1370,11 +1370,18 @@
     return Promise.resolve(true);
   }
   async function backup() {
-    const snapshot = await portableBackupData().catch(error => { toast(error.message, 'bad'); return null; });
-    if (!snapshot) return;
+    const missingAttachments = [];
+    const snapshot = await portableBackupData({ missingAttachments });
     const payload = { app: 'Gestión Clientes', exportedAt: nowIso(), data: snapshot };
-    const saved = await download('gestion-clientes-copia-' + today + '.json', JSON.stringify(payload, null, 2), 'application/json');
-    toast(saved ? 'Copia de seguridad guardada.' : 'No se guardó la copia de seguridad.', saved ? 'good' : 'bad');
+    const partial = missingAttachments.length > 0;
+    if (partial) {
+      const names = missingAttachments.map(file => file.name).join('\n');
+      if (!confirm('No se pudieron incluir estos archivos:\n' + names + '\n\n¿Descargar una copia parcial con los demás datos?')) return;
+      payload.missingAttachments = missingAttachments;
+    }
+    const name = 'gestion-clientes-copia-' + (partial ? 'parcial-' : '') + today + '.json';
+    const saved = await download(name, JSON.stringify(payload, null, 2), 'application/json');
+    toast(saved ? (partial ? 'Copia parcial guardada. El JSON enumera los adjuntos pendientes.' : 'Copia de seguridad guardada.') : 'No se guardó la copia de seguridad.', saved && !partial ? 'good' : 'bad');
   }
   async function restoreFile(file) {
     if (!file) return;
@@ -1386,7 +1393,9 @@
       const countSummary = Object.entries(inspected.counts).filter(([, count]) => count).map(([name, count]) => count + ' ' + name).join(', ') || 'ningún registro';
       if (cloudUser && !canUseCloudData(cloudUser)) return toast(accountMismatch, 'bad');
       const cloudText = cloudUser ? ' La nube conectada también se reemplazará con esta copia y se sincronizará en tus otros dispositivos.' : '';
-      if (!confirm('La copia contiene ' + recordCount + ' registros (' + countSummary + '). Se sustituirán los datos locales.' + cloudText + '\n\nAntes descargaré una copia de seguridad del estado actual. ¿Continuar?')) return;
+      const omitted = inspected.wrapped && Array.isArray(parsed.missingAttachments) ? parsed.missingAttachments.length : 0;
+      const partialText = omitted ? ' Esta copia parcial dejó fuera ' + omitted + ' adjunto(s).' : '';
+      if (!confirm('La copia contiene ' + recordCount + ' registros (' + countSummary + '). Se sustituirán los datos locales.' + cloudText + partialText + '\n\nAntes descargaré una copia de seguridad del estado actual. ¿Continuar?')) return;
       const safety = { app: 'Gestión Clientes', exportedAt: nowIso(), reason: 'Antes de restaurar ' + (file.name || ''), data: await portableBackupData() };
       const safetySaved = await download('gestion-clientes-antes-de-restaurar-' + today + '.json', JSON.stringify(safety, null, 2), 'application/json');
       if (!safetySaved) return toast('No se sustituyeron los datos porque no se guardó la copia de seguridad previa.', 'bad');

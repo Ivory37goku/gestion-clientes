@@ -2,7 +2,42 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
 const { openApp } = require('./fixture.cjs');
+
+test('exports a partial backup only after listing the unavailable attachment', async t => {
+  const { page, url } = await openApp(t);
+  const documents = [
+    { id: 'local', name: 'Local', attachment: { name: 'local.pdf', type: 'application/pdf', content: 'JVBERi0=' } },
+    { id: 'cloud', name: 'Nube', attachment: { name: 'nube.pdf', type: 'application/pdf', path: 'example/file.pdf' } }
+  ];
+  await page.addInitScript(documents => {
+    localStorage.setItem('gestion_clientes_data_v1', JSON.stringify({
+      version: 1, company: {}, leads: [], clients: [], works: [], tasks: [], quotes: [], invoices: [], documents
+    }));
+  }, documents);
+  await page.goto(url);
+  await page.locator('button.nav-item[data-view="settings"]').click();
+  await page.locator('[data-action="settings-tab"][data-tab="datos"]').click();
+  const backup = page.getByRole('button', { name: 'Descargar copia JSON' });
+  const cancel = page.waitForEvent('dialog').then(async dialog => {
+    assert.match(dialog.message(), /nube\.pdf/);
+    await dialog.dismiss();
+  });
+  await Promise.all([cancel, backup.click()]);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.waitForEvent('dialog').then(dialog => dialog.accept()),
+    backup.click()
+  ]);
+  assert.match(download.suggestedFilename(), /copia-parcial-/);
+  const payload = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
+  assert.deepEqual(payload.missingAttachments, [{ documentId: 'cloud', name: 'nube.pdf' }]);
+  assert.equal(payload.data.documents[0].attachment.content, 'JVBERi0=');
+  assert.equal(payload.data.documents[1].id, 'cloud');
+  assert.equal(payload.data.documents[1].attachment, undefined);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('gestion_clientes_data_v1')).documents[1].attachment.path), 'example/file.pdf');
+});
 
 test('validates client creation and keeps the record available after reload', async (t) => {
   const { page, url } = await openApp(t);

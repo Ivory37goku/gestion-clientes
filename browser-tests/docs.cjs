@@ -31,7 +31,7 @@ test('quotes and invoices preview and export actual multipage PDFs on mobile', a
     const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Descargar PDF'}).click()]);
     const path=await download.path();
     assert.equal((await fs.readFile(path)).subarray(0,5).toString(),'%PDF-');
-    const pdf=execFileSync('pdftotext',[path,'-'],{encoding:'utf8'});
+    const pdf=execFileSync('pdftotext',['-enc','UTF-8',path,'-'],{encoding:'utf8'});
     assert.match(pdf,new RegExp(number));
     assert.match(pdf,/Ana Pérez/);
     assert.doesNotMatch(pdf,/COSTE SECRETO|OBRAMAT|Distribuidor Ejemplo|proveedor.invalid/);

@@ -73,7 +73,7 @@
     }
   }
 
-  async function portableBackupData() {
+  async function portableBackupData({ missingAttachments } = {}) {
     const snapshot = app.clone(app.data);
     for (const document of snapshot.documents) {
       if (!document.attachment) continue;
@@ -81,6 +81,11 @@
         document.attachment.content = await attachmentContent(document.attachment);
         delete document.attachment.path;
       } catch (_) {
+        if (missingAttachments) {
+          missingAttachments.push({ documentId: document.id, name: document.attachment.name });
+          delete document.attachment;
+          continue;
+        }
         throw new Error('Abre la nube de tu cuenta para incluir el adjunto «' + document.attachment.name + '» en la copia.');
       }
     }
