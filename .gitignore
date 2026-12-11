@@ -12,3 +12,4 @@ supabase/.temp/
 *.jks
 *.keystore
 *.log
+/downloads/*.apk
