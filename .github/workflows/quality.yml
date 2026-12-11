@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, 'fix/**', 'feat/**', 'refactor/**', 'improvements/**']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,3 +24,12 @@ jobs:
       - name: Preparar comprobación de texto de PDF
         run: command -v pdftotext || (sudo apt-get update && sudo apt-get install -y poppler-utils)
       - run: TEST_CHROMIUM_PATH="$(command -v google-chrome)" npm run test:browser
+
+  pages:
+    needs: checks
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

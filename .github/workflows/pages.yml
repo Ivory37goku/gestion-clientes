@@ -1,9 +1,7 @@
 name: Deploy Gestión Clientes
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -22,12 +20,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Preparar archivos públicos
+        run: |
+          mkdir -p _site/{modules,vendor,downloads}
+          cp index.html apk.html cliente.html privacidad-whatsapp.html app.js core.js delivery.js cloud-config.js styles.css manifest.json sw.js brand-icon.svg icon-192.png icon-512.png icon-512-maskable.png _site/
+          cp modules/*.js _site/modules/
+          cp vendor/cloud-auth.js vendor/pdf-lib.min.js vendor/PDF-LIB-LICENSE.txt _site/vendor/
+          cp downloads/*.apk _site/downloads/
       - uses: actions/upload-pages-artifact@v3
         with:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-          path: .
-      - name: Allow the uploaded Pages artifact to reach the deployment API
-        run: sleep 20
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
         with:
