@@ -1,10 +1,22 @@
-# Gestión Clientes
+# Gestión Clientes · 1.0.67
 
-CRM y panel de operaciones para gestionar leads, clientes, instalaciones, presupuestos y facturas desde una sola aplicación. Está pensado para el trabajo diario de una empresa instaladora, con herramientas específicas para proyectos fotovoltaicos y la operativa fiscal de Canarias.
+[Abrir la aplicación](https://ivory37goku.github.io/gestion-clientes/) · [Descargas en Creaciones](https://creaciones.widelemon6.chatgpt.site/?app=gestion-clientes) · [Historial de versiones](https://github.com/Ivory37goku/gestion-clientes/releases)
 
-Gestión Clientes comparte el acceso con **Control Laboral**. Cada aplicación sincroniza sus registros en su propia tabla privada en Cloudflare D1.
+Desde el primer contacto hasta la factura, el equipo puede seguir cada instalación en una misma ficha. El panel reúne los clientes, las tareas y los cobros pendientes. Para instalaciones solares incluye presupuestos fotovoltaicos y opciones fiscales de Canarias.
 
-## Gestión Clientes 1.0.67
+![Panel de resumen en escritorio con una empresa ficticia](capturas/gestion.jpg)
+
+## Primer recorrido
+
+1. En **Ajustes**, configura la identidad de la empresa y la información fiscal.
+2. Registra el cliente y prepara un presupuesto con sus partidas. Revisa la vista de cliente antes de compartir el PDF.
+3. Consulta las obras, el equipo y los pagos desde el panel. En el móvil, abre el menú superior para cambiar de sección.
+
+<img src="capturas/gestion-movil.jpg" width="300" alt="Resumen de la empresa de ejemplo en el móvil">
+
+Gestión Clientes y Control Laboral comparten el acceso. Cada aplicación sincroniza sus registros en su propia tabla privada en Cloudflare D1.
+
+## Novedades de la versión 1.0.67
 
 - El APK firmado se genera durante la compilación y se publica en GitHub Releases. La web y sus actualizaciones se publican por separado.
 - WebView bloquea el acceso entre archivos locales.
