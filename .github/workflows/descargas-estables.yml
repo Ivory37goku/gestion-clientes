@@ -1,0 +1,30 @@
+name: Sincronizar descargas estables
+on:
+  workflow_dispatch:
+  release:
+    types: [published, edited]
+  workflow_run:
+    workflows: ["Publicar catálogo estable", "Publicar instaladores finales", "Publicar instalador RPM"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+concurrency: descargas-readme
+jobs:
+  readme:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: python3 .github/estable.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Guardar solo la ficha de descarga
+        run: |
+          git add README.md
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'docs: actualizar descargas estables'
+            git push origin HEAD:main
+          fi

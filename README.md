@@ -1,5 +1,12 @@
 # Gestión Clientes · 1.0.67
 
+<!-- inicio estable -->
+**[Última versión estable · v1.0.67](https://github.com/Ivory37goku/gestion-clientes/releases/latest)**
+
+[APK](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-android.apk) · [EXE](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-windows.exe) · [DEB](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-amd64.deb) · [RPM](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-x86_64.rpm) · [AppImage](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.67/gestion-clientes-1.0.67-linux-x64.AppImage)
+<!-- fin estable -->
+
+
 [Abrir la aplicación](https://ivory37goku.github.io/gestion-clientes/) · [Descargas en Creaciones](https://creaciones.widelemon6.chatgpt.site/?app=gestion-clientes) · [Historial de versiones](https://github.com/Ivory37goku/gestion-clientes/releases)
 
 Desde el primer contacto hasta la factura, el equipo puede seguir cada instalación en una misma ficha. El panel reúne los clientes, las tareas y los cobros pendientes. Para instalaciones solares incluye presupuestos fotovoltaicos y opciones fiscales de Canarias.
