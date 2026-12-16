@@ -1,9 +1,9 @@
 # Gestión Clientes · 1.0.67
 
 <!-- inicio estable -->
-**[Última versión estable · v1.0.69](https://github.com/Ivory37goku/gestion-clientes/releases/latest)**
+**[Última versión estable · v1.0.70](https://github.com/Ivory37goku/gestion-clientes/releases/latest)**
 
-[APK](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.69/gestion-clientes-1.0.69-android.apk) · [EXE](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.69/gestion-clientes-1.0.69-windows.exe) · [DEB](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.69/gestion-clientes-1.0.69-linux-amd64.deb) · [RPM](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.69/gestion-clientes-1.0.69-linux-x86_64.rpm) · [AppImage](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.69/gestion-clientes-1.0.69-linux-x64.AppImage)
+[APK](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.70/gestion-clientes-1.0.70-android.apk) · [EXE](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.70/gestion-clientes-1.0.70-windows.exe) · [DEB](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.70/gestion-clientes-1.0.70-linux-amd64.deb) · [RPM](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.70/gestion-clientes-1.0.70-linux-x86_64.rpm) · [AppImage](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.70/gestion-clientes-1.0.70-linux-x64.AppImage)
 <!-- fin estable -->
 
 
@@ -35,9 +35,9 @@ Gestión Clientes y Control Laboral comparten el acceso. Cada aplicación sincro
 | Plataforma | Cómo instalar |
 | --- | --- |
 | Web / PWA | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) e instalarla desde el navegador. |
-| Android | [Descargar APK](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.69/gestion-clientes-1.0.69-android.apk) |
-| Windows x64 | [Descargar instalador](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.69/gestion-clientes-1.0.69-windows.exe) |
-| Linux x86-64 | [DEB · Ubuntu, Debian y Mint](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.69/gestion-clientes-1.0.69-linux-amd64.deb) · [RPM · Fedora](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.69/gestion-clientes-1.0.69-linux-x86_64.rpm) · [AppImage · portátil](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.69/gestion-clientes-1.0.69-linux-x64.AppImage) |
+| Android | [Descargar APK](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.70/gestion-clientes-1.0.70-android.apk) |
+| Windows x64 | [Descargar instalador](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.70/gestion-clientes-1.0.70-windows.exe) |
+| Linux x86-64 | [DEB · Ubuntu, Debian y Mint](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.70/gestion-clientes-1.0.70-linux-amd64.deb) · [RPM · Fedora](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.70/gestion-clientes-1.0.70-linux-x86_64.rpm) · [AppImage · portátil](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.70/gestion-clientes-1.0.70-linux-x64.AppImage) |
 | iPhone / iPad | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) en Safari y pulsar **Compartir → Añadir a pantalla de inicio**. |
 
 Para ejecutar el AppImage, dale permiso de ejecución. Si tu distribución no tiene FUSE, puedes usar `--appimage-extract-and-run`.
