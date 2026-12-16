@@ -38,6 +38,29 @@
   };
   let whatsappPolling = false;
 
+  if (document.addEventListener) document.addEventListener('change', async event => {
+    if (event.target.id !== 'whatsapp-import-file') return;
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      event.target.value = '';
+      return app.toast('El chat supera el límite de 2 MB.', 'bad');
+    }
+    try {
+      const text = await file.text();
+      if (!text.trim() || text.includes('\u0000')) throw new Error('El archivo no parece un chat de texto.');
+      const textarea = document.getElementById('whatsapp-import-text');
+      if (!textarea) return;
+      textarea.value = text.slice(0, 4000);
+      textarea.focus();
+      app.toast('Chat cargado. Pulsa «Preparar lead» y revisa los datos.', 'good');
+    } catch (error) {
+      app.toast(error.message || 'No se pudo leer el archivo de chat.', 'bad');
+    } finally {
+      event.target.value = '';
+    }
+  });
+
   async function updateWhatsApp(connect = false) {
     const panel = document.getElementById('inbox-whatsapp');
     if (!panel) return;
@@ -209,13 +232,13 @@
       const form = '<form class="inbox-message-form" data-thread-id="' + app.esc(thread.id) + '"><div class="field"><label>Tipo<select name="direction"><option value="incoming">Mensaje recibido</option><option value="draft">Borrador de respuesta</option></select></label></div><div class="field"><label>Texto<textarea name="text" required maxlength="4000" rows="3"></textarea></label></div><button type="submit" class="btn btn-sm">Guardar en bandeja</button></form>';
       return app.card(contact && (contact.name || contact.company) || 'Conversación', '<div class="inbox-history">' + messages + '</div>' + form, 'WhatsApp', link);
     }).join('');
-    const capture = '<form id="whatsapp-import"><div class="field"><label for="whatsapp-import-text">Pega aquí el mensaje de WhatsApp</label><textarea id="whatsapp-import-text" name="text" rows="5" maxlength="4000" required placeholder="Copia un mensaje o los datos que te envió el cliente…"></textarea><span class="hint">Detectaremos teléfono, correo y algunos datos. Comprueba todo antes de crear el lead.</span></div><button class="btn btn-primary" type="submit">Preparar lead</button></form>';
+    const capture = '<form id="whatsapp-import"><div class="field"><label for="whatsapp-import-text">Pega aquí el mensaje o el chat exportado</label><textarea id="whatsapp-import-text" name="text" rows="5" maxlength="4000" required placeholder="Pega el texto copiado de WhatsApp Business…"></textarea><label for="whatsapp-import-file">O abre un chat exportado (.txt)</label><input id="whatsapp-import-file" type="file" accept=".txt,text/plain,application/octet-stream"><span class="hint">La app prepara un borrador y detecta los datos que aparezcan en el texto. Revisa y completa el teléfono antes de guardarlo.</span></div><button class="btn btn-primary" type="submit">Preparar lead</button></form>';
     const replies = '<div class="quick-actions">' + [
       ['Solicitar datos', 'Para prepararte una propuesta, ¿me compartes tu nombre, ubicación de la instalación y un teléfono de contacto?'],
       ['Concertar visita', 'Gracias por escribirnos. ¿Qué día y horario te vienen bien para una visita?'],
       ['Agradecer contacto', 'Gracias por contactar con nosotros. He anotado tu consulta y te responderemos lo antes posible.']
     ].map(([label, message]) => '<button class="btn btn-sm" type="button" data-action="whatsapp-reply" data-message="' + app.esc(message) + '">' + label + '</button>').join('') + '</div>';
-    return heading + connection + app.card('Crear lead desde WhatsApp', capture + '<p class="hint">En Android también puedes usar Compartir en WhatsApp y elegir Gestión Clientes. Los mensajes nunca se guardan automáticamente.</p>') + app.card('Respuestas rápidas', replies, 'Cópialas y pégalas en WhatsApp') + app.card('Nueva conversación manual', create) + rows;
+    return heading + connection + app.card('Crear lead desde WhatsApp Business', capture + '<p class="hint">En WhatsApp Business abre la conversación, pulsa ⋮ → Más → Exportar chat → Sin archivos multimedia y elige Gestión Clientes. Se importará el archivo de texto y se abrirá un borrador para revisar; el teléfono solo se rellenará si aparece escrito en el chat. Si Gestión Clientes no aparece en la lista, guarda la exportación .txt en el dispositivo y ábrela con el selector de archivos de aquí.</p>') + app.card('Respuestas rápidas', replies, 'Cópialas y pégalas en WhatsApp') + app.card('Nueva conversación manual', create) + rows;
   }
 
   async function sendWhatsApp(button) {

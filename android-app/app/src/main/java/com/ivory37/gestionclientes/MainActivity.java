@@ -43,6 +43,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.UUID;
 
@@ -80,6 +81,7 @@ public final class MainActivity extends Activity {
     private boolean loadingHosted;
     private boolean showingLocalFailure;
     private boolean capturingLegacyStorage;
+    private String pendingSharedText;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -162,6 +164,7 @@ public final class MainActivity extends Activity {
                 }
                 if (loadingOverlay != null) loadingOverlay.setVisibility(View.GONE);
                 openReminderScreen();
+                deliverSharedText(getIntent());
             }
 
             @Override
@@ -542,27 +545,89 @@ public final class MainActivity extends Activity {
     }
 
     private void deliverSharedText(Intent intent) {
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction()) || webView == null) return;
-        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
-        if (text == null || text.trim().isEmpty()) return;
-        String sharedName = intent.getStringExtra(Intent.EXTRA_TITLE);
-        if (sharedName == null || sharedName.trim().isEmpty()) sharedName = intent.getStringExtra(Intent.EXTRA_SUBJECT);
-        if (sharedName != null) {
-            sharedName = sharedName.trim();
-            if (!sharedName.isEmpty() && sharedName.length() <= 90 && !sharedName.equalsIgnoreCase("WhatsApp") && !sharedName.equals(text.trim())) {
-                text = "Cliente: " + sharedName + "\n" + text;
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        if (pendingSharedText == null) {
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (text == null || text.trim().isEmpty()) {
+                Uri sharedFile = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (sharedFile == null && intent.getClipData() != null && intent.getClipData().getItemCount() > 0) {
+                    sharedFile = intent.getClipData().getItemAt(0).getUri();
+                }
+                if (sharedFile != null) {
+                    try {
+                        text = readSharedChat(sharedFile);
+                    } catch (IOException error) {
+                        Toast.makeText(this, "No se pudo leer el chat. Exporta de nuevo como archivo de texto sin multimedia.", Toast.LENGTH_LONG).show();
+                        intent.setAction(Intent.ACTION_MAIN);
+                        return;
+                    }
+                }
             }
+            if (text == null || text.trim().isEmpty()) return;
+            String sharedName = intent.getStringExtra(Intent.EXTRA_TITLE);
+            if (sharedName == null || sharedName.trim().isEmpty()) sharedName = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+            if (sharedName != null) {
+                sharedName = sharedName.trim();
+                if (!sharedName.isEmpty() && sharedName.length() <= 90 && !sharedName.equalsIgnoreCase("WhatsApp") && !sharedName.equals(text.trim())) {
+                    text = "Cliente: " + sharedName + "\n" + text;
+                }
+            }
+            pendingSharedText = text;
         }
-        String encoded = android.util.Base64.encodeToString(text.getBytes(java.nio.charset.StandardCharsets.UTF_8), Base64.NO_WRAP);
+        if (webView == null) return;
+        String encoded = android.util.Base64.encodeToString(pendingSharedText.getBytes(java.nio.charset.StandardCharsets.UTF_8), Base64.NO_WRAP);
         String script = "typeof window.__gcReceiveWhatsAppShare === 'function' && window.__gcReceiveWhatsAppShare('" + encoded + "')";
         webView.evaluateJavascript(script, result -> {
             if (!"true".equals(result)) {
-                webView.postDelayed(() -> deliverSharedText(intent), 500);
+                webView.postDelayed(() -> deliverPendingSharedText(intent), 500);
                 return;
             }
+            pendingSharedText = null;
             intent.removeExtra(Intent.EXTRA_TEXT);
+            intent.removeExtra(Intent.EXTRA_STREAM);
             intent.setAction(Intent.ACTION_MAIN);
         });
+    }
+
+    private void deliverPendingSharedText(Intent intent) {
+        if (pendingSharedText != null && webView != null) {
+            String encoded = Base64.encodeToString(pendingSharedText.getBytes(java.nio.charset.StandardCharsets.UTF_8), Base64.NO_WRAP);
+            String script = "typeof window.__gcReceiveWhatsAppShare === 'function' && window.__gcReceiveWhatsAppShare('" + encoded + "')";
+            webView.evaluateJavascript(script, result -> {
+                if (!"true".equals(result)) {
+                    webView.postDelayed(() -> deliverPendingSharedText(intent), 500);
+                    return;
+                }
+                pendingSharedText = null;
+                intent.removeExtra(Intent.EXTRA_TEXT);
+                intent.removeExtra(Intent.EXTRA_STREAM);
+                intent.setAction(Intent.ACTION_MAIN);
+            });
+        }
+    }
+
+    private String readSharedChat(Uri uri) throws IOException {
+        final int maxChatBytes = 2 * 1024 * 1024;
+        String mime = getContentResolver().getType(uri);
+        if (mime != null && !mime.equalsIgnoreCase("text/plain") && !mime.equalsIgnoreCase("application/octet-stream")) {
+            throw new IOException("Tipo de archivo no compatible");
+        }
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+            if (input == null) throw new IOException("Archivo no disponible");
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                total += count;
+                if (total > maxChatBytes) throw new IOException("El archivo supera el límite permitido");
+                output.write(buffer, 0, count);
+            }
+            String text = output.toString(java.nio.charset.StandardCharsets.UTF_8.name());
+            if (text.startsWith("\uFEFF")) text = text.substring(1);
+            if (text.trim().isEmpty()) throw new IOException("El chat está vacío");
+            return text;
+        }
     }
 
     private void openReminderScreen() {
