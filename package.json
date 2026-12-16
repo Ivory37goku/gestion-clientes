@@ -8,6 +8,7 @@
     "start": "electron .",
     "start:local": "electron . --local-app",
     "test": "node --test",
+    "check:cloud-sync": "node scripts/check-cloud-worker.mjs",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:linux": "electron-builder --linux AppImage --x64",
     "dist:win:setup": "electron-builder --win nsis --x64 --publish never",
