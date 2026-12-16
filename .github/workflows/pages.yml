@@ -35,7 +35,7 @@ jobs:
           for name in ('index.html', 'apk.html', 'cliente.html', 'privacidad-whatsapp.html'):
               path = Path('_site') / name
               html = path.read_text()
-              policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://ivory37-d1-api.ivory37.workers.dev https://api.github.com https://raw.githubusercontent.com; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
+              policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://ivory37-d1-api.ivory4648.workers.dev https://api.github.com https://raw.githubusercontent.com; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
               meta = f'<meta http-equiv="Content-Security-Policy" content="{policy}">'
               html = html.replace('<head>', '<head>\n  ' + meta, 1)
               path.write_text(html)
