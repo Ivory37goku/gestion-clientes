@@ -13,11 +13,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.view.View;
 import android.view.Window;
@@ -46,6 +48,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public final class MainActivity extends Activity {
     private static final String LOCAL_HOST = "appassets.androidplatform.net";
@@ -545,11 +550,22 @@ public final class MainActivity extends Activity {
     }
 
     private void deliverSharedText(Intent intent) {
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        if (intent == null || !(Intent.ACTION_SEND.equals(intent.getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction()))) return;
         if (pendingSharedText == null) {
             String text = intent.getStringExtra(Intent.EXTRA_TEXT);
             if (text == null || text.trim().isEmpty()) {
-                Uri sharedFile = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                Uri sharedFile = null;
+                if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+                    ArrayList<Uri> sharedFiles = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                    if (sharedFiles != null && sharedFiles.size() > 1) {
+                        Toast.makeText(this, "Comparte un solo chat cada vez.", Toast.LENGTH_LONG).show();
+                        intent.setAction(Intent.ACTION_MAIN);
+                        return;
+                    }
+                    if (sharedFiles != null && !sharedFiles.isEmpty()) sharedFile = sharedFiles.get(0);
+                } else {
+                    sharedFile = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                }
                 if (sharedFile == null && intent.getClipData() != null && intent.getClipData().getItemCount() > 0) {
                     sharedFile = intent.getClipData().getItemAt(0).getUri();
                 }
@@ -585,6 +601,7 @@ public final class MainActivity extends Activity {
             pendingSharedText = null;
             intent.removeExtra(Intent.EXTRA_TEXT);
             intent.removeExtra(Intent.EXTRA_STREAM);
+            intent.setClipData(null);
             intent.setAction(Intent.ACTION_MAIN);
         });
     }
@@ -601,6 +618,7 @@ public final class MainActivity extends Activity {
                 pendingSharedText = null;
                 intent.removeExtra(Intent.EXTRA_TEXT);
                 intent.removeExtra(Intent.EXTRA_STREAM);
+                intent.setClipData(null);
                 intent.setAction(Intent.ACTION_MAIN);
             });
         }
@@ -609,7 +627,9 @@ public final class MainActivity extends Activity {
     private String readSharedChat(Uri uri) throws IOException {
         final int maxChatBytes = 2 * 1024 * 1024;
         String mime = getContentResolver().getType(uri);
-        if (mime != null && !mime.equalsIgnoreCase("text/plain") && !mime.equalsIgnoreCase("application/octet-stream")) {
+        boolean zipMime = mime != null && (mime.equalsIgnoreCase("application/zip") || mime.equalsIgnoreCase("application/x-zip-compressed"));
+        if (mime != null && !mime.toLowerCase(java.util.Locale.ROOT).startsWith("text/") &&
+                !mime.equalsIgnoreCase("application/octet-stream") && !zipMime) {
             throw new IOException("Tipo de archivo no compatible");
         }
         try (InputStream input = getContentResolver().openInputStream(uri);
@@ -623,11 +643,39 @@ public final class MainActivity extends Activity {
                 if (total > maxChatBytes) throw new IOException("El archivo supera el límite permitido");
                 output.write(buffer, 0, count);
             }
-            String text = output.toString(java.nio.charset.StandardCharsets.UTF_8.name());
+            byte[] content = output.toByteArray();
+            boolean zipContent = zipMime || content.length >= 4 && content[0] == 'P' && content[1] == 'K' &&
+                    (content[2] == 3 && content[3] == 4 || content[2] == 5 && content[3] == 6);
+            String text;
+            if (zipContent) {
+                text = readTextFromChatZip(content, maxChatBytes);
+            } else {
+                text = new String(content, java.nio.charset.StandardCharsets.UTF_8);
+            }
             if (text.startsWith("\uFEFF")) text = text.substring(1);
-            if (text.trim().isEmpty()) throw new IOException("El chat está vacío");
+            if (text.trim().isEmpty() || text.indexOf('\u0000') >= 0) throw new IOException("El archivo no contiene un chat de texto válido");
             return text;
         }
+    }
+
+    private String readTextFromChatZip(byte[] archive, int maxTextBytes) throws IOException {
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive));
+             java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+            ZipEntry entry;
+            byte[] buffer = new byte[8192];
+            while ((entry = zip.getNextEntry()) != null) {
+                if (entry.isDirectory() || !entry.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".txt")) continue;
+                int total = 0;
+                int count;
+                while ((count = zip.read(buffer)) != -1) {
+                    total += count;
+                    if (total > maxTextBytes) throw new IOException("El chat supera el límite permitido");
+                    output.write(buffer, 0, count);
+                }
+                return output.toString(java.nio.charset.StandardCharsets.UTF_8.name());
+            }
+        }
+        throw new IOException("No se encontró el texto del chat dentro del archivo");
     }
 
     private void openReminderScreen() {
