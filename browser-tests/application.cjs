@@ -281,11 +281,15 @@ test('adds an imported WhatsApp chat to an existing client and fills only missin
   })));
   await page.goto(url);
   await page.waitForFunction(() => typeof window.__gcReceiveWhatsAppShare === 'function');
-  await page.evaluate(() => {
+  await page.locator('button.nav-item[data-view="clients"]').click();
+  await page.locator('#view-root').getByText('María Pérez Solar', { exact: true }).waitFor();
+  await page.locator('button.nav-item[data-view="inbox"]').click();
+  const accepted = await page.evaluate(() => {
     const text = 'María Pérez\nTeléfono: +34 600 123 456\nCorreo: maria@example.com\nDirección: Calle Mayor 14\nQuiero presupuesto para 8 paneles solares';
-    window.__gcReceiveWhatsAppShare(btoa(unescape(encodeURIComponent(text))));
+    return window.__gcReceiveWhatsAppShare(btoa(unescape(encodeURIComponent(text))));
   });
-  await page.locator('#detail-title').getByText('María Pérez Solar').waitFor();
+  assert.equal(accepted, true);
+  await page.locator('#detail-title').getByText('María Pérez', { exact: true }).waitFor();
   await page.locator('.activity-panel').getByText('Quiero presupuesto para 8 paneles solares', { exact: false }).waitFor();
   let client = await page.evaluate(() => JSON.parse(localStorage.getItem('gestion_clientes_data_v1')).clients[0]);
   assert.equal(client.email, 'maria@example.com');
