@@ -83,6 +83,16 @@ test('financial totals separate net base, IGIC, cash received and recorded costs
   assert.equal(metrics.monthRecordedCosts, 100);
 });
 
+test('solar quote totals apply the Canary Islands 7% IGIC rate to its taxable base', () => {
+  const metrics = Core.financialMetrics(
+    [{ amount: 1250, taxRate: 7, date: '2026-12-10', status: 'Aceptado' }],
+    [], [], '2026-12'
+  );
+  assert.equal(metrics.baseInvoiced, 1250);
+  assert.equal(metrics.taxCharged, 87.5);
+  assert.equal(metrics.totalInvoiced, 1337.5);
+});
+
 test('supplier tax mode uses each row rate and explicit net headers prevent double subtraction', () => {
   assert.deepEqual(Core.normalizeSupplierCost(107, { includesTax: 'gross', rowTaxRate: 7, fallbackTaxRate: 21 }), {
     unitCost: 100, taxRateApplied: 7, includesTax: true

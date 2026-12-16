@@ -1,11 +1,11 @@
-CREATE TABLE workspaces (
+CREATE TABLE IF NOT EXISTS workspaces (
   id TEXT PRIMARY KEY NOT NULL,
   owner_subject TEXT NOT NULL UNIQUE,
   settings TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(settings) AND json_type(settings) = 'object'),
   revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0)
 );
 
-CREATE TABLE workspace_members (
+CREATE TABLE IF NOT EXISTS workspace_members (
   workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   subject TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('technician', 'billing')),
@@ -13,9 +13,9 @@ CREATE TABLE workspace_members (
   PRIMARY KEY (workspace_id, subject)
 );
 
-CREATE INDEX workspace_members_subject ON workspace_members(subject);
+CREATE INDEX IF NOT EXISTS workspace_members_subject ON workspace_members(subject);
 
-CREATE TABLE workspace_records (
+CREATE TABLE IF NOT EXISTS workspace_records (
   workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   collection TEXT NOT NULL CHECK (collection IN (
     'leads', 'clients', 'works', 'tasks', 'quotes', 'invoices', 'payments',
@@ -31,10 +31,10 @@ CREATE TABLE workspace_records (
   PRIMARY KEY (workspace_id, collection, id)
 );
 
-CREATE INDEX workspace_records_changes
+CREATE INDEX IF NOT EXISTS workspace_records_changes
   ON workspace_records (workspace_id, updated_at, collection, id);
 
-CREATE TABLE quote_shares (
+CREATE TABLE IF NOT EXISTS quote_shares (
   id TEXT PRIMARY KEY NOT NULL,
   workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   quote_id TEXT NOT NULL,
@@ -50,9 +50,9 @@ CREATE TABLE quote_shares (
   CHECK (customer_decision IS NOT 'changes' OR coalesce(length(trim(customer_comment)), 0) > 0)
 );
 
-CREATE INDEX quote_shares_workspace_quote ON quote_shares(workspace_id, quote_id, created_at);
+CREATE INDEX IF NOT EXISTS quote_shares_workspace_quote ON quote_shares(workspace_id, quote_id, created_at);
 
-CREATE TABLE private_attachments (
+CREATE TABLE IF NOT EXISTS private_attachments (
   workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   object_key TEXT NOT NULL UNIQUE,
