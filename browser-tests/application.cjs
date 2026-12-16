@@ -272,6 +272,35 @@ test('prepares an editable WhatsApp lead with detected data and follow-up questi
   await page.getByText('Para dimensionarla, ¿puedes enviar una factura de luz reciente o el consumo mensual aproximado?', { exact: false }).waitFor();
 });
 
+test('adds an imported WhatsApp chat to an existing client and fills only missing fields', async t => {
+  const { page, url } = await openApp(t);
+  await page.addInitScript(() => localStorage.setItem('gestion_clientes_data_v1', JSON.stringify({
+    version: 1, company: {}, leads: [],
+    clients: [{ id: 'client-wa', company: 'María Pérez Solar', name: 'María Pérez', phone: '600 123 456', email: '', address: '', concern: '', activityLog: [] }],
+    works: [], tasks: [], quotes: [], invoices: []
+  })));
+  await page.goto(url);
+  await page.waitForFunction(() => typeof window.__gcReceiveWhatsAppShare === 'function');
+  await page.evaluate(() => {
+    const text = 'María Pérez\nTeléfono: +34 600 123 456\nCorreo: maria@example.com\nDirección: Calle Mayor 14\nQuiero presupuesto para 8 paneles solares';
+    window.__gcReceiveWhatsAppShare(btoa(unescape(encodeURIComponent(text))));
+  });
+  await page.locator('#detail-title').getByText('María Pérez Solar').waitFor();
+  await page.locator('.activity-panel').getByText('Quiero presupuesto para 8 paneles solares', { exact: false }).waitFor();
+  let client = await page.evaluate(() => JSON.parse(localStorage.getItem('gestion_clientes_data_v1')).clients[0]);
+  assert.equal(client.email, 'maria@example.com');
+  assert.equal(client.address, 'Calle Mayor 14');
+  assert.match(client.concern, /8 paneles solares/);
+  assert.equal(client.activityLog.filter(activity => activity.kind === 'WhatsApp').length, 1);
+
+  await page.evaluate(() => {
+    const text = 'María Pérez\nTeléfono: +34 600 123 456\nCorreo: maria@example.com\nDirección: Calle Mayor 14\nQuiero presupuesto para 8 paneles solares';
+    window.__gcReceiveWhatsAppShare(btoa(unescape(encodeURIComponent(text))));
+  });
+  client = await page.evaluate(() => JSON.parse(localStorage.getItem('gestion_clientes_data_v1')).clients[0]);
+  assert.equal(client.activityLog.filter(activity => activity.kind === 'WhatsApp').length, 1);
+});
+
 test('shows real work count on the dashboard and includes finished works', async (t) => {
   const { page, url } = await openApp(t);
   await page.addInitScript(() => localStorage.setItem('gestion_clientes_data_v1', JSON.stringify({

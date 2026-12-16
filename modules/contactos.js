@@ -37,6 +37,7 @@
     error: 'Conexión cerrada. Vuelve a conectar.'
   };
   let whatsappPolling = false;
+  let pendingWhatsAppImport = null;
 
   if (document.addEventListener) document.addEventListener('change', async event => {
     if (event.target.id !== 'whatsapp-import-file') return;
@@ -130,7 +131,7 @@
     if (!/(?:techo|tejado|cubierta|azotea|suelo|plano)/i.test(raw)) missing.push('¿La instalación iría en un tejado/cubierta o en el suelo?');
     const notes = ['Conversación recibida por WhatsApp:', raw].join('\n').slice(0, 1200);
     return {
-      name: nameLine, phone, email: emails[0] || '', address, source: 'WhatsApp',
+      name: nameLine, phone, email: emails[0] || '', address, source: 'WhatsApp', rawText: raw,
       concern: workContext, notes,
       whatsappIntake: {
         summary: workContext || 'Aún no se identifica el trabajo solicitado.',
@@ -140,8 +141,43 @@
       }
     };
   }
-  function receiveSharedText(text) {
-    const parsed = parseSharedLead(text);
+  function normalizedContactText(value) {
+    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function contactCandidates(parsed) {
+    const candidates = [];
+    const byId = new Map();
+    (app.data.clients || []).forEach(record => {
+      const candidate = { type: 'client', record, aliases: [record] };
+      candidates.push(candidate);
+      byId.set('client:' + record.id, candidate);
+    });
+    (app.data.leads || []).forEach(record => {
+      const client = (app.data.clients || []).find(item => item.id === record.clientId || item.sourceLeadId === record.id);
+      if (client) {
+        const candidate = byId.get('client:' + client.id);
+        if (candidate && !candidate.aliases.includes(record)) candidate.aliases.push(record);
+        return;
+      }
+      const candidate = { type: 'lead', record, aliases: [record] };
+      candidates.push(candidate);
+      byId.set('lead:' + record.id, candidate);
+    });
+    const phone = app.phoneDigits ? app.phoneDigits(parsed.phone) : String(parsed.phone || '').replace(/\D/g, '');
+    const email = String(parsed.email || '').trim().toLocaleLowerCase('es');
+    const strong = new Set();
+    if (phone.length >= 9) candidates.filter(candidate => candidate.aliases.some(alias =>
+      (app.phoneDigits ? app.phoneDigits(alias.phone) : String(alias.phone || '').replace(/\D/g, '')) === phone
+    )).forEach(candidate => strong.add(candidate));
+    if (email) candidates.filter(candidate => candidate.aliases.some(alias => String(alias.email || '').trim().toLocaleLowerCase('es') === email))
+      .forEach(candidate => strong.add(candidate));
+    if (strong.size) return Array.from(strong);
+    const name = normalizedContactText(parsed.name);
+    if (name.length < 3) return [];
+    return candidates.filter(candidate => candidate.aliases.some(alias => [alias.name, alias.company]
+      .some(value => normalizedContactText(value) === name)));
+  }
+  function openLeadDraft(parsed) {
     app.setView('leads');
     app.openForm('lead', null, parsed);
     const form = document.getElementById('entity-form');
@@ -158,6 +194,85 @@
     const phone = parsed.phone ? 'Teléfono detectado: ' + parsed.phone : 'No he encontrado un teléfono; lo puedes pedir abajo.';
     app.toast(phone + ' Revisa el borrador y confirma antes de guardarlo.', parsed.phone ? 'good' : '');
     return true;
+  }
+  function alreadyImported(candidate, parsed, fingerprint) {
+    const aliases = candidate.aliases || [candidate.record];
+    const logs = aliases.flatMap(record => Array.isArray(record.activityLog) ? record.activityLog : []);
+    if (logs.some(activity => activity.whatsappImportFingerprint === fingerprint)) return true;
+    const text = normalizedContactText(parsed.rawText);
+    if (!text) return false;
+    const sample = text.slice(0, Math.min(400, text.length));
+    const isLegacyCopy = value => {
+      const existing = normalizedContactText(value);
+      return sample.length >= 120 ? existing.includes(sample) : existing === text;
+    };
+    return logs.some(activity => isLegacyCopy(activity.summary));
+  }
+  function mergeSharedTextIntoContact(candidate, parsed) {
+    const record = candidate.record;
+    const fields = [
+      ['name', parsed.name, 'Nombre'], ['phone', parsed.phone, 'Teléfono'],
+      ['email', parsed.email, 'Correo'], ['address', parsed.address, 'Dirección'],
+      ['concern', parsed.concern, 'Trabajo solicitado']
+    ];
+    if (candidate.type === 'lead') fields.push(['source', parsed.source, 'Origen']);
+    const missingFields = fields.filter(([key, value]) => value && !String(record[key] || '').trim());
+    const fingerprint = app.CORE?.fingerprint ? app.CORE.fingerprint({ text: parsed.rawText }) : normalizedContactText(parsed.rawText);
+    const duplicate = alreadyImported(candidate, parsed, fingerprint);
+    const now = app.nowIso();
+    const lead = candidate.type === 'lead' ? record : candidate.aliases.find(alias => alias.stage != null);
+    const activity = duplicate ? null : {
+      id: app.uid(), kind: 'WhatsApp', date: String(now).slice(0, 10) || app.today,
+      time: (String(now).match(/T(\d{2}:\d{2})/) || [])[1] || '', summary: parsed.rawText,
+      leadId: lead ? lead.id : '', clientId: candidate.type === 'client' ? record.id : record.clientId || '',
+      workId: '', contextType: candidate.type, contextId: record.id,
+      activityOwnerType: candidate.type, activityOwnerId: record.id,
+      whatsappImportFingerprint: fingerprint, createdAt: now, updatedAt: now
+    };
+    if (missingFields.length || activity) {
+      const saved = app.commitChange(() => {
+        missingFields.forEach(([key, value]) => { record[key] = value; });
+        if (activity) {
+          record.activityLog = Array.isArray(record.activityLog) ? record.activityLog : [];
+          record.activityLog.unshift(activity);
+        }
+        record.updatedAt = now;
+      });
+      if (!saved) {
+        app.toast('No se pudo guardar la importación. La ficha no se ha modificado.', 'bad');
+        return true;
+      }
+    }
+    pendingWhatsAppImport = null;
+    app.setView(candidate.type === 'client' ? 'clients' : 'leads');
+    app.renderDetail(candidate.type, record.id);
+    const label = record.company || record.name || 'la ficha existente';
+    const added = missingFields.map(([, , title]) => title);
+    const message = (duplicate ? 'Ese chat ya estaba en el historial de ' : 'Chat añadido a la ficha de ') + label +
+      (added.length ? '. Completé: ' + added.join(', ') + '.' : duplicate ? '; no repetí la conversación.' : '. Los datos ya estaban completos.');
+    app.toast(message, 'good');
+    return true;
+  }
+  function showContactMatchChoices(parsed, matches) {
+    pendingWhatsAppImport = parsed;
+    app.setView('leads');
+    const root = document.getElementById('modal-root');
+    if (!root) return app.toast('Hay varias fichas posibles. Abre la Bandeja para elegir el contacto.', 'bad');
+    const options = matches.map(candidate => {
+      const record = candidate.record;
+      const name = record.company || record.name || (candidate.type === 'client' ? 'Cliente' : 'Lead');
+      return '<button type="button" class="btn" data-action="whatsapp-import-match" data-type="' + candidate.type + '" data-id="' + app.esc(record.id) + '">' +
+        app.esc(name) + ' · ' + (candidate.type === 'client' ? 'Cliente' : 'Lead') + (record.phone ? ' · ' + app.esc(record.phone) : '') + '</button>';
+    }).join('');
+    root.innerHTML = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="whatsapp-match-title"><div class="modal-head"><h2 id="whatsapp-match-title">¿A qué ficha añado este chat?</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body"><p>He encontrado varias fichas que coinciden. Elige la correcta para añadir el chat sin mezclar datos.</p><div class="quick-actions">' + options + '<button type="button" class="btn btn-primary" data-action="whatsapp-import-new-lead">Crear un lead nuevo</button></div></div></section></div>';
+    return true;
+  }
+  function receiveSharedText(text) {
+    const parsed = parseSharedLead(text);
+    const matches = contactCandidates(parsed);
+    if (matches.length === 1) return mergeSharedTextIntoContact(matches[0], parsed);
+    if (matches.length > 1) return showContactMatchChoices(parsed, matches);
+    return openLeadDraft(parsed);
   }
   window.__gcReceiveWhatsAppShare = encoded => {
     try { return receiveSharedText(decodeURIComponent(escape(atob(String(encoded || ''))))); }
@@ -433,6 +548,22 @@
   }
 
   function handleContactosAction(action, target) {
+    if (action === 'whatsapp-import-match') {
+      const parsed = pendingWhatsAppImport;
+      const candidate = contactCandidates(parsed || {}).find(item => item.type === target.dataset.type && item.record.id === target.dataset.id);
+      if (!parsed || !candidate) {
+        pendingWhatsAppImport = null;
+        app.toast('No se encontró esa ficha. Importa de nuevo el chat.', 'bad');
+        return true;
+      }
+      return mergeSharedTextIntoContact(candidate, parsed);
+    }
+    if (action === 'whatsapp-import-new-lead') {
+      const parsed = pendingWhatsAppImport;
+      pendingWhatsAppImport = null;
+      if (parsed) openLeadDraft(parsed);
+      return true;
+    }
     if (action === 'whatsapp-reply' || action === 'whatsapp-copy-questions') {
       const message = target.dataset.message || '';
       if (!message) return true;
