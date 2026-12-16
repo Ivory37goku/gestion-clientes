@@ -19,6 +19,16 @@ for (const origin of ['null', 'https://ivory37goku.github.io']) {
   assert.match(response.headers.get('access-control-allow-methods') || '', /POST/);
   const allowed = (response.headers.get('access-control-allow-headers') || '').toLowerCase();
   assert.ok(allowed.includes('authorization') && allowed.includes('content-type'));
+
+  // Exercise an actual API response without credentials or customer data. A 401
+  // proves the Worker route and CORS are live; preflight alone does not.
+  const actual = await fetch(endpoint, {
+    headers: { Origin: origin, Authorization: 'Bearer invalid' },
+    cache: 'no-store',
+    redirect: 'error'
+  });
+  assert.equal(actual.status, 401, `Unauthenticated sync request must reach auth for Origin ${origin}`);
+  assert.equal(actual.headers.get('access-control-allow-origin'), origin);
 }
 
-console.log('Cloud sync Worker CORS preflight passed for desktop and GitHub Pages origins.');
+console.log('Cloud sync Worker preflight and unauthenticated API request passed for desktop and GitHub Pages origins.');

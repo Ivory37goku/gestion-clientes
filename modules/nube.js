@@ -90,7 +90,8 @@
     const headers = { Authorization: 'Bearer ' + data.session.access_token };
     if (change) headers['Content-Type'] = 'application/json';
     const response = await fetch(url, {
-      method: change ? 'POST' : 'GET', headers, body: change && JSON.stringify(change)
+      method: change ? 'POST' : 'GET', headers, body: change && JSON.stringify(change),
+      cache: 'no-store', credentials: 'omit', redirect: 'error'
     });
     if (response.status === 401 && app.cloudUser?.id === userId) {
       await app.cloudAuth.signOut();
