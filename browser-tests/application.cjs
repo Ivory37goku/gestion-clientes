@@ -257,3 +257,52 @@ test('shows only sent quotes with a follow-up due in the dashboard', async (t) =
   await sent.click();
   await page.getByRole('dialog').getByText('Próxima gestión', { exact: true }).waitFor();
 });
+
+test('prepares an editable WhatsApp lead with detected data and follow-up questions', async (t) => {
+  const { page, url } = await openApp(t);
+  await page.goto(url);
+  await page.locator('button.nav-item[data-view="inbox"]').click();
+  await page.locator('#whatsapp-import-text').fill('María Pérez\n+34 600 123 456\nQuiero presupuesto para 8 paneles solares en Arucas');
+  await page.locator('#whatsapp-import button[type="submit"]').click();
+  const form = page.locator('#entity-form');
+  assert.equal(await form.locator('[name="name"]').inputValue(), 'María Pérez');
+  assert.equal(await form.locator('[name="phone"]').inputValue(), '+34600123456');
+  assert.match(await form.locator('[name="concern"]').inputValue(), /8 paneles/);
+  await page.getByText('Copiar preguntas para el cliente').waitFor();
+  await page.getByText('Para dimensionarla, ¿puedes enviar una factura de luz reciente o el consumo mensual aproximado?', { exact: false }).waitFor();
+});
+
+test('shows real work count on the dashboard and includes finished works', async (t) => {
+  const { page, url } = await openApp(t);
+  await page.addInitScript(() => localStorage.setItem('gestion_clientes_data_v1', JSON.stringify({
+    version: 1, company: {}, leads: [], clients: [],
+    works: [
+      { id: 'w1', name: 'Acabada 1', status: 'Terminada' },
+      { id: 'w2', name: 'Acabada 2', status: 'Entregada' },
+      { id: 'w3', name: 'En proceso 1', status: 'En curso' },
+      { id: 'w4', name: 'En proceso 2', status: 'En curso' }
+    ],
+    tasks: [], quotes: [], invoices: []
+  })));
+  await page.goto(url);
+  const progress = page.locator('.cmd-work-progress');
+  assert.equal(await progress.locator('.work-progress-dot.is-filled').count(), 4);
+  assert.match(await progress.getAttribute('aria-label'), /4 obras registradas; 4 de 12 puntos completados/);
+});
+
+test('creates the first converted work with the client name and no new-work prefix', async (t) => {
+  const { page, url } = await openApp(t);
+  await page.addInitScript(() => localStorage.setItem('gestion_clientes_data_v1', JSON.stringify({
+    version: 1, company: {},
+    leads: [{ id: 'lead-convert', name: 'Ana Cliente', company: '', stage: 'Propuesta enviada', phone: '600123456' }],
+    clients: [], works: [], tasks: [], quotes: [], invoices: []
+  })));
+  await page.goto(url);
+  await page.locator('button.nav-item[data-view="leads"]').click();
+  await page.locator('[data-list-key="leads"][data-view-mode="list"]').click();
+  await page.locator('[data-action="convert-lead"][data-id="lead-convert"]').first().click();
+  await page.getByText('Crear cliente y primera obra', { exact: true }).click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('gestion_clientes_data_v1')).works.length === 1);
+  const workName = await page.evaluate(() => JSON.parse(localStorage.getItem('gestion_clientes_data_v1')).works[0].name);
+  assert.equal(workName, 'Ana Cliente');
+});

@@ -545,6 +545,14 @@ public final class MainActivity extends Activity {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction()) || webView == null) return;
         String text = intent.getStringExtra(Intent.EXTRA_TEXT);
         if (text == null || text.trim().isEmpty()) return;
+        String sharedName = intent.getStringExtra(Intent.EXTRA_TITLE);
+        if (sharedName == null || sharedName.trim().isEmpty()) sharedName = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        if (sharedName != null) {
+            sharedName = sharedName.trim();
+            if (!sharedName.isEmpty() && sharedName.length() <= 90 && !sharedName.equalsIgnoreCase("WhatsApp") && !sharedName.equals(text.trim())) {
+                text = "Cliente: " + sharedName + "\n" + text;
+            }
+        }
         String encoded = android.util.Base64.encodeToString(text.getBytes(java.nio.charset.StandardCharsets.UTF_8), Base64.NO_WRAP);
         String script = "typeof window.__gcReceiveWhatsAppShare === 'function' && window.__gcReceiveWhatsAppShare('" + encoded + "')";
         webView.evaluateJavascript(script, result -> {

@@ -69,17 +69,53 @@
   app.TITLES.inbox = 'Bandeja';
   function parseSharedLead(text) {
     const raw = String(text || '').replace(/\r/g, '').trim().slice(0, 4000);
-    const phones = raw.match(/(?:\+?\d[\d\s().-]{6,}\d)/g) || [];
-    const phone = phones.map(value => value.trim().replace(/[\s().-]/g, '')).find(value => /^\+?\d{8,15}$/.test(value)) || '';
+    const lines = raw.split('\n').map(line => line.trim().replace(/^\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s+-\s*/, '').replace(/^\[?\d{1,2}:\d{2}(?::\d{2})?[,\]]\s*/, '')).filter(Boolean);
+    const normalizePhone = value => {
+      let digits = String(value || '').replace(/[^\d]/g, '');
+      if (digits.startsWith('00')) digits = digits.slice(2);
+      if (digits.startsWith('34') && digits.length === 11) return '+' + digits;
+      if (digits.length === 9) return digits;
+      if (digits.length >= 10 && digits.length <= 15) return '+' + digits;
+      return '';
+    };
+    const labelledPhone = raw.match(/(?:tel[eé]fono|m[oó]vil|whatsapp|contacto|ll[aá]mame)\s*[:.]?\s*(\+?\d[\d\s().-]{6,}\d)/i);
+    const waPhone = raw.match(/(?:wa\.me\/|api\.whatsapp\.com\/send\?phone=)(\+?\d{9,15})/i);
+    const phoneMatches = raw.match(/\+?\d[\d\s().-]{6,}\d/g) || [];
+    const validCandidates = [labelledPhone && labelledPhone[1], waPhone && waPhone[1], ...phoneMatches]
+      .filter(Boolean).map(normalizePhone).filter(Boolean);
+    const phone = validCandidates.find(value => value.startsWith('+')) || validCandidates[0] || '';
     const emails = raw.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig) || [];
-    const lines = raw.split('\n').map(line => line.trim()).filter(Boolean);
-    const nameLine = lines.find(line => !line.includes('@') && !/(?:\+?\d[\d\s().-]{6,}\d)/.test(line) && !/^https?:\/\//i.test(line) && line.length <= 100 && !/(?:hola|buenas|presupuesto|instalaci[oó]n|placas|paneles|tel[eé]fono|direcci[oó]n|necesit|quiero|busco)/i.test(line)) || '';
-    const addressMatch = raw.match(/(?:direcci[oó]n|calle|avenida|av\.?|ubicaci[oó]n)\s*[:,-]?\s*([^\n,;]{4,100})/i);
-    const requestMatch = raw.match(/(?:necesit(?:o|a|amos)|busc(?:o|a|amos)|presupuesto|interesa|quiere|quiero|solicita)\s+([^\n]{4,240})/i);
-    const address = addressMatch ? addressMatch[1].trim() : '';
+    const nameLine = lines.map(line => {
+      const withoutClock = line.replace(/^.*?\]\s*/, '').replace(/^\+?\d[\d\s().-]{6,}\d\s*:?\s*/, '');
+      const sender = withoutClock.match(/^([^:]{2,90}):\s+/);
+      return (sender ? sender[1] : withoutClock).replace(/^(?:nombre|cliente|contacto)\s*[:.-]\s*/i, '').trim();
+    }).find(clean => clean.length >= 2 && clean.length <= 90 && !clean.includes('@') && !/\d{5,}/.test(clean) &&
+      !/^https?:\/\//i.test(clean) && !/(?:^|\b)(hola|buenas|buenos d[ií]as|buenas tardes|presupuesto|instalaci[oó]n|placas|paneles|tel[eé]fono|direcci[oó]n|necesit|quiero|busco|gracias|vale|ok|perfecto)\b/i.test(clean)) || '';
+    const addressMatch = raw.match(/(?:direcci[oó]n|calle|avenida|av\.?|ubicaci[oó]n|estoy en|vivo en)\s*[:,-]?\s*([^\n,;]{4,100})/i);
+    const placeMatch = raw.match(/\b(?:en|desde|municipio de)\s+([A-ZÁÉÍÓÚÑ][\p{L}-]+(?:\s+[A-ZÁÉÍÓÚÑ][\p{L}-]+){0,2})/u);
+    const requestMatch = raw.match(/(?:necesit(?:o|a|amos)|busc(?:o|a|amos)|presupuesto|me interesa|interesa|quiere|quiero|solicita|instalar|instalaci[oó]n de|poner)\s+([^\n]{3,240})/i);
+    const contextMatch = raw.match(/(?:\d{1,3}\s*(?:paneles?|placas?)|\d+(?:[,.]\d+)?\s*kwh|\d+(?:[,.]\d+)?\s*kwp?|bater[ií]as?|autoconsumo|fotovoltaic[oa]s?)[^\n]*/i);
+    const address = addressMatch ? addressMatch[1].trim() : placeMatch ? placeMatch[1].trim() : '';
     const request = requestMatch ? requestMatch[0].trim() : '';
-    const notes = ['Mensaje recibido por WhatsApp:', raw, request ? '\nSolicitud detectada: ' + request : ''].join('\n').slice(0, 1200);
-    return { name: nameLine, phone, email: emails[0] || '', address, notes, source: 'WhatsApp' };
+    const workContext = [request, contextMatch && contextMatch[0].trim()].filter((value, index, list) => value && list.indexOf(value) === index).join(' · ');
+    const missing = [];
+    if (!nameLine) missing.push('¿Cuál es tu nombre y apellido?');
+    if (!phone) missing.push('¿Me indicas un teléfono de contacto con prefijo (por ejemplo, +34)?');
+    if (!address) missing.push('¿En qué municipio o dirección está la instalación?');
+    if (!workContext) missing.push('¿Qué trabajo necesitas: instalación fotovoltaica, ampliación, batería o reparación?');
+    if (!/(?:kwh|factura|consumo|recibo)/i.test(raw)) missing.push('Para dimensionarla, ¿puedes enviar una factura de luz reciente o el consumo mensual aproximado?');
+    if (!/(?:techo|tejado|cubierta|azotea|suelo|plano)/i.test(raw)) missing.push('¿La instalación iría en un tejado/cubierta o en el suelo?');
+    const notes = ['Conversación recibida por WhatsApp:', raw].join('\n').slice(0, 1200);
+    return {
+      name: nameLine, phone, email: emails[0] || '', address, source: 'WhatsApp',
+      concern: workContext, notes,
+      whatsappIntake: {
+        summary: workContext || 'Aún no se identifica el trabajo solicitado.',
+        detected: [nameLine && 'Nombre: ' + nameLine, phone && 'Teléfono: ' + phone, emails[0] && 'Correo: ' + emails[0], address && 'Ubicación: ' + address].filter(Boolean),
+        missing,
+        questionsText: missing.length ? 'Hola, para poder ayudarte con la instalación, ¿me confirmas: ' + missing.map(question => question.replace(/^¿|\?$/g, '')).join('; ') + '?' : ''
+      }
+    };
   }
   function receiveSharedText(text) {
     const parsed = parseSharedLead(text);
@@ -96,7 +132,8 @@
       if (source) source.value = 'WhatsApp';
       if (field) field.focus();
     }
-    app.toast('Revisa el borrador de WhatsApp y confirma antes de guardarlo.', 'good');
+    const phone = parsed.phone ? 'Teléfono detectado: ' + parsed.phone : 'No he encontrado un teléfono; lo puedes pedir abajo.';
+    app.toast(phone + ' Revisa el borrador y confirma antes de guardarlo.', parsed.phone ? 'good' : '');
     return true;
   }
   window.__gcReceiveWhatsAppShare = encoded => {
@@ -373,9 +410,10 @@
   }
 
   function handleContactosAction(action, target) {
-    if (action === 'whatsapp-reply') {
+    if (action === 'whatsapp-reply' || action === 'whatsapp-copy-questions') {
       const message = target.dataset.message || '';
-      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(message).then(() => app.toast('Respuesta copiada. Pégala en WhatsApp.', 'good')).catch(() => app.toast(message, 'good'));
+      if (!message) return true;
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(message).then(() => app.toast('Texto copiado. Pégalo en WhatsApp.', 'good')).catch(() => app.toast(message, 'good'));
       else app.toast(message, 'good');
       return true;
     }

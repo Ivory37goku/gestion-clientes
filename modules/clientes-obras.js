@@ -408,7 +408,7 @@
     const nextLabel = client.company || client.name || '';
     return syncGeneratedValue(work, 'name', [
       ['Obra · ' + oldLabel, 'Obra · ' + nextLabel],
-      ['Nueva obra · ' + (previousClient.name || ''), 'Nueva obra · ' + (client.name || '')]
+      [previousClient.company || previousClient.name || '', client.company || client.name || '']
     ], time);
   }
   function syncLeadDefaultWorkName(work, previousLead, lead, time) {
@@ -416,7 +416,7 @@
     const nextLabel = lead.company || lead.name || '';
     return syncGeneratedValue(work, 'name', [
       ['Obra · ' + oldLabel, 'Obra · ' + nextLabel],
-      ['Nueva obra · ' + (previousLead.name || ''), 'Nueva obra · ' + (lead.name || '')]
+      [previousLead.company || previousLead.name || '', lead.company || lead.name || '']
     ], time);
   }
   function syncWorkRelatedData(work, previous, time) {
@@ -504,7 +504,7 @@
     const time = app.nowIso();
     const client = { id: app.uid(), name: lead.name || '', company: lead.company || lead.name || '', phone: lead.phone || '', email: lead.email || '', island: lead.island || '', address: lead.address || '', latitude: lead.latitude == null ? '' : lead.latitude, longitude: lead.longitude == null ? '' : lead.longitude, notes: lead.notes || '', createdAt: time, updatedAt: time, sourceLeadId: lead.id };
     for (const key of ['taxId', ...app.CONTACT_FIELDS.map(([field]) => field)]) if (lead[key]) client[key] = lead[key];
-    const work = createWork ? { id: app.uid(), name: lead.company ? 'Obra · ' + lead.company : 'Nueva obra · ' + lead.name, clientId: client.id, island: lead.island || '', address: lead.address || '', latitude: lead.latitude == null ? '' : lead.latitude, longitude: lead.longitude == null ? '' : lead.longitude, status: 'Pendiente', budget: app.num(lead.value), progress: 0, notes: 'Creada desde el lead. Completa dirección, fechas y alcance.', createdAt: time, updatedAt: time, sourceLeadId: lead.id } : null;
+    const work = createWork ? { id: app.uid(), name: client.company || client.name || 'Primera obra', clientId: client.id, island: lead.island || '', address: lead.address || '', latitude: lead.latitude == null ? '' : lead.latitude, longitude: lead.longitude == null ? '' : lead.longitude, status: 'Pendiente', budget: app.num(lead.value), progress: 0, notes: 'Creada desde el lead. Completa dirección, fechas y alcance.', createdAt: time, updatedAt: time, sourceLeadId: lead.id } : null;
     if (!app.commitChange(() => {
       app.data.clients.unshift(client);
       if (work) app.data.works.unshift(work);

@@ -29,3 +29,15 @@ test('WhatsApp parser avoids inventing a name when text is only a request', () =
   assert.equal(parsed.phone, '600123456');
   assert.match(parsed.notes, /necesito presupuesto/);
 });
+
+test('WhatsApp export text detects a shared phone number and asks only for missing project details', () => {
+  const { parseSharedLead } = loadModule();
+  const parsed = parseSharedLead('María Pérez\n12/06/2026, 14:31 - +34 600 123 456: Quiero presupuesto para 8 paneles solares en Arucas');
+  assert.equal(parsed.name, 'María Pérez');
+  assert.equal(parsed.phone, '+34600123456');
+  assert.match(parsed.concern, /8 paneles/);
+  assert.equal(parsed.address, 'Arucas');
+  assert.equal(parsed.whatsappIntake.missing.some(question => /municipio o direcci[oó]n/.test(question)), false);
+  assert.ok(parsed.whatsappIntake.missing.some(question => /factura de luz/.test(question)));
+  assert.match(parsed.whatsappIntake.questionsText, /factura de luz/);
+});
