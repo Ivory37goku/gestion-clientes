@@ -537,7 +537,24 @@ public final class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        deliverSharedText(intent);
         openReminderScreen();
+    }
+
+    private void deliverSharedText(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction()) || webView == null) return;
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (text == null || text.trim().isEmpty()) return;
+        String encoded = android.util.Base64.encodeToString(text.getBytes(java.nio.charset.StandardCharsets.UTF_8), Base64.NO_WRAP);
+        String script = "typeof window.__gcReceiveWhatsAppShare === 'function' && window.__gcReceiveWhatsAppShare('" + encoded + "')";
+        webView.evaluateJavascript(script, result -> {
+            if (!"true".equals(result)) {
+                webView.postDelayed(() -> deliverSharedText(intent), 500);
+                return;
+            }
+            intent.removeExtra(Intent.EXTRA_TEXT);
+            intent.setAction(Intent.ACTION_MAIN);
+        });
     }
 
     private void openReminderScreen() {

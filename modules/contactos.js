@@ -67,6 +67,42 @@
     }
   }
   app.TITLES.inbox = 'Bandeja';
+  function parseSharedLead(text) {
+    const raw = String(text || '').replace(/\r/g, '').trim().slice(0, 4000);
+    const phones = raw.match(/(?:\+?\d[\d\s().-]{6,}\d)/g) || [];
+    const phone = phones.map(value => value.trim().replace(/[\s().-]/g, '')).find(value => /^\+?\d{8,15}$/.test(value)) || '';
+    const emails = raw.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig) || [];
+    const lines = raw.split('\n').map(line => line.trim()).filter(Boolean);
+    const nameLine = lines.find(line => !line.includes('@') && !/(?:\+?\d[\d\s().-]{6,}\d)/.test(line) && !/^https?:\/\//i.test(line) && line.length <= 100 && !/(?:hola|buenas|presupuesto|instalaci[oó]n|placas|paneles|tel[eé]fono|direcci[oó]n|necesit|quiero|busco)/i.test(line)) || '';
+    const addressMatch = raw.match(/(?:direcci[oó]n|calle|avenida|av\.?|ubicaci[oó]n)\s*[:,-]?\s*([^\n,;]{4,100})/i);
+    const requestMatch = raw.match(/(?:necesit(?:o|a|amos)|busc(?:o|a|amos)|presupuesto|interesa|quiere|quiero|solicita)\s+([^\n]{4,240})/i);
+    const address = addressMatch ? addressMatch[1].trim() : '';
+    const request = requestMatch ? requestMatch[0].trim() : '';
+    const notes = ['Mensaje recibido por WhatsApp:', raw, request ? '\nSolicitud detectada: ' + request : ''].join('\n').slice(0, 1200);
+    return { name: nameLine, phone, email: emails[0] || '', address, notes, source: 'WhatsApp' };
+  }
+  function receiveSharedText(text) {
+    const parsed = parseSharedLead(text);
+    app.setView('leads');
+    app.openForm('lead', null, parsed);
+    const form = document.getElementById('entity-form');
+    if (form) {
+      const field = form.querySelector('[name="notes"]');
+      if (field) field.value = parsed.notes;
+      const source = form.querySelector('[name="source"]');
+      if (source && !Array.from(source.options).some(option => option.value === 'WhatsApp')) {
+        const option = document.createElement('option'); option.value = 'WhatsApp'; option.textContent = 'WhatsApp'; source.add(option);
+      }
+      if (source) source.value = 'WhatsApp';
+      if (field) field.focus();
+    }
+    app.toast('Revisa el borrador de WhatsApp y confirma antes de guardarlo.', 'good');
+    return true;
+  }
+  window.__gcReceiveWhatsAppShare = encoded => {
+    try { return receiveSharedText(decodeURIComponent(escape(atob(String(encoded || ''))))); }
+    catch (_) { app.toast('No se pudo leer el mensaje compartido. Puedes pegarlo en la Bandeja.', 'bad'); return false; }
+  };
   function migrateInbox() {
     try {
       const pending = localStorage.getItem(INBOX_KEY);
@@ -136,7 +172,13 @@
       const form = '<form class="inbox-message-form" data-thread-id="' + app.esc(thread.id) + '"><div class="field"><label>Tipo<select name="direction"><option value="incoming">Mensaje recibido</option><option value="draft">Borrador de respuesta</option></select></label></div><div class="field"><label>Texto<textarea name="text" required maxlength="4000" rows="3"></textarea></label></div><button type="submit" class="btn btn-sm">Guardar en bandeja</button></form>';
       return app.card(contact && (contact.name || contact.company) || 'Conversación', '<div class="inbox-history">' + messages + '</div>' + form, 'WhatsApp', link);
     }).join('');
-    return heading + connection + app.card('Nueva conversación manual', create) + rows;
+    const capture = '<form id="whatsapp-import"><div class="field"><label for="whatsapp-import-text">Pega aquí el mensaje de WhatsApp</label><textarea id="whatsapp-import-text" name="text" rows="5" maxlength="4000" required placeholder="Copia un mensaje o los datos que te envió el cliente…"></textarea><span class="hint">Detectaremos teléfono, correo y algunos datos. Comprueba todo antes de crear el lead.</span></div><button class="btn btn-primary" type="submit">Preparar lead</button></form>';
+    const replies = '<div class="quick-actions">' + [
+      ['Solicitar datos', 'Para prepararte una propuesta, ¿me compartes tu nombre, ubicación de la instalación y un teléfono de contacto?'],
+      ['Concertar visita', 'Gracias por escribirnos. ¿Qué día y horario te vienen bien para una visita?'],
+      ['Agradecer contacto', 'Gracias por contactar con nosotros. He anotado tu consulta y te responderemos lo antes posible.']
+    ].map(([label, message]) => '<button class="btn btn-sm" type="button" data-action="whatsapp-reply" data-message="' + app.esc(message) + '">' + label + '</button>').join('') + '</div>';
+    return heading + connection + app.card('Crear lead desde WhatsApp', capture + '<p class="hint">En Android también puedes usar Compartir en WhatsApp y elegir Gestión Clientes. Los mensajes nunca se guardan automáticamente.</p>') + app.card('Respuestas rápidas', replies, 'Cópialas y pégalas en WhatsApp') + app.card('Nueva conversación manual', create) + rows;
   }
 
   async function sendWhatsApp(button) {
@@ -188,6 +230,12 @@
   }
 
   function saveInboxForm(form) {
+    if (form.id === 'whatsapp-import') {
+      const message = String(new FormData(form).get('text') || '').trim();
+      if (!message) return app.toast('Pega primero el mensaje de WhatsApp.', 'bad');
+      receiveSharedText(message);
+      return;
+    }
     const fields = new FormData(form);
     const threads = readInbox();
     let entry;
@@ -325,6 +373,12 @@
   }
 
   function handleContactosAction(action, target) {
+    if (action === 'whatsapp-reply') {
+      const message = target.dataset.message || '';
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(message).then(() => app.toast('Respuesta copiada. Pégala en WhatsApp.', 'good')).catch(() => app.toast(message, 'good'));
+      else app.toast(message, 'good');
+      return true;
+    }
     if (action === 'inbox-whatsapp-pair') {
       void pairWhatsApp(target);
       return true;
@@ -397,6 +451,8 @@
 
   return {
     handleContactosAction,
+    parseSharedLead,
+    receiveSharedText,
     contactActions,
     contactQueue,
     cqArc,

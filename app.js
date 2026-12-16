@@ -1596,7 +1596,7 @@
   document.addEventListener('pointerup', event => finishTouchDrag(event, true));
   document.addEventListener('pointercancel', event => finishTouchDrag(event, false));
   document.addEventListener('submit', (event) => {
-    if (event.target.id === 'inbox-create' || event.target.matches('.inbox-message-form')) { event.preventDefault(); saveInboxForm(event.target); }
+    if (event.target.id === 'whatsapp-import' || event.target.id === 'inbox-create' || event.target.matches('.inbox-message-form')) { event.preventDefault(); saveInboxForm(event.target); }
     else if (event.target.id === 'entity-form') {
       event.preventDefault();
       if (event.target.dataset.type === 'document') saveDocumentForm(event.target);
@@ -1835,6 +1835,10 @@
   } = window.GestionClientesModules.agenda(shared);
 
   window.__ivoryAndroidRefreshNotifications = () => { refreshReminderSettings(); reminderHeartbeat(); };
+  window.addEventListener('message', event => {
+    if (event.origin !== location.origin || !event.data || event.data.type !== 'gestion-clientes-whatsapp-share' || typeof event.data.text !== 'string') return;
+    window.__gcReceiveWhatsAppShare(event.data.text);
+  });
   window.addEventListener('focus', reminderHeartbeat);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reminderHeartbeat(); });
   setInterval(reminderHeartbeat, 30_000);
