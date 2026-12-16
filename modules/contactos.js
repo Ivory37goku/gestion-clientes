@@ -109,12 +109,19 @@
       .filter(Boolean).map(normalizePhone).filter(Boolean);
     const phone = validCandidates.find(value => value.startsWith('+')) || validCandidates[0] || '';
     const emails = raw.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig) || [];
-    const nameLine = lines.map(line => {
+    const sharedTitle = raw.match(/^(?:cliente\s*:\s*)?chat de whatsapp con\s+([^\n,;]{2,90})/i);
+    const explicitName = sharedTitle || raw.match(/(?:nombre|cliente|contacto)\s*[:.-]\s*([^\n,;]{2,90})/i);
+    const senderNames = lines.map(line => {
       const withoutClock = line.replace(/^.*?\]\s*/, '').replace(/^\+?\d[\d\s().-]{6,}\d\s*:?\s*/, '');
       const sender = withoutClock.match(/^([^:]{2,90}):\s+/);
-      return (sender ? sender[1] : withoutClock).replace(/^(?:nombre|cliente|contacto)\s*[:.-]\s*/i, '').trim();
-    }).find(clean => clean.length >= 2 && clean.length <= 90 && !clean.includes('@') && !/\d{5,}/.test(clean) &&
-      !/^https?:\/\//i.test(clean) && !/(?:^|\b)(hola|buenas|buenos d[ií]as|buenas tardes|presupuesto|instalaci[oó]n|placas|paneles|tel[eé]fono|direcci[oó]n|necesit|quiero|busco|gracias|vale|ok|perfecto)\b/i.test(clean)) || '';
+      return sender ? sender[1].trim() : '';
+    });
+    const bareName = lines.find(line => !/[:@]/.test(line) && line.length <= 90 && !/(?:hola|buenas|necesit|quiero|busco|gracias|principio de a[nñ]o)/i.test(line));
+    const nameLine = (explicitName && explicitName[1] || bareName || senderNames.find(value => value && !/^(?:tel[eé]fono|m[oó]vil|correo|email|direcci[oó]n|cliente|contacto)$/i.test(value)) || '')
+      .replace(/^(?:nombre|cliente|contacto)\s*[:.-]\s*/i, '').trim();
+    const validName = nameLine.length >= 2 && nameLine.length <= 90 && !nameLine.includes('@') && !/\d{5,}/.test(nameLine) &&
+      !/^(?:cliente|contacto|desconocido|unknown|yo|t[uú])$/i.test(nameLine) &&
+      !/^https?:\/\//i.test(nameLine) && !/(?:^|\b)(hola|buenas|buenos d[ií]as|buenas tardes|presupuesto|instalaci[oó]n|placas|paneles|tel[eé]fono|direcci[oó]n|necesit|quiero|busco|gracias|vale|ok|perfecto|dejamos|principio de a[nñ]o)\b/i.test(nameLine);
     const addressMatch = raw.match(/(?:direcci[oó]n|calle|avenida|av\.?|ubicaci[oó]n|estoy en|vivo en)\s*[:,-]?\s*([^\n,;]{4,100})/i);
     const placeMatch = raw.match(/\b(?:en|desde|municipio de)\s+([A-ZÁÉÍÓÚÑ][\p{L}-]+(?:\s+[A-ZÁÉÍÓÚÑ][\p{L}-]+){0,2})/u);
     const requestMatch = raw.match(/(?:necesit(?:o|a|amos)|busc(?:o|a|amos)|presupuesto|me interesa|interesa|quiere|quiero|solicita|instalar|instalaci[oó]n de|poner)\s+([^\n]{3,240})/i);
@@ -122,20 +129,23 @@
     const address = addressMatch ? addressMatch[1].trim() : placeMatch ? placeMatch[1].trim() : '';
     const request = requestMatch ? requestMatch[0].trim() : '';
     const workContext = [request, contextMatch && contextMatch[0].trim()].filter((value, index, list) => value && list.indexOf(value) === index).join(' · ');
+    const followupMatch = raw.match(/(?:lo dejamos|hablamos|retomamos|mejor|vuelv[eo]|escr[ií]beme|contacta(?:me)?|para|a partir de)\s+(?:para\s+)?(?:principio|comienzo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|despu[eé]s|m[aá]s adelante)[^\n]*/i);
+    const followup = followupMatch ? followupMatch[0].trim() : '';
+    const detail = [workContext, followup && 'Seguimiento acordado: ' + followup].filter(Boolean).join(' · ');
     const missing = [];
     if (!nameLine) missing.push('¿Cuál es tu nombre y apellido?');
     if (!phone) missing.push('¿Me indicas un teléfono de contacto con prefijo (por ejemplo, +34)?');
     if (!address) missing.push('¿En qué municipio o dirección está la instalación?');
-    if (!workContext) missing.push('¿Qué trabajo necesitas: instalación fotovoltaica, ampliación, batería o reparación?');
+    if (!workContext && !followup) missing.push('¿Qué trabajo necesitas: instalación fotovoltaica, ampliación, batería o reparación?');
     if (!/(?:kwh|factura|consumo|recibo)/i.test(raw)) missing.push('Para dimensionarla, ¿puedes enviar una factura de luz reciente o el consumo mensual aproximado?');
     if (!/(?:techo|tejado|cubierta|azotea|suelo|plano)/i.test(raw)) missing.push('¿La instalación iría en un tejado/cubierta o en el suelo?');
     const notes = ['Conversación recibida por WhatsApp:', raw].join('\n').slice(0, 1200);
     return {
-      name: nameLine, phone, email: emails[0] || '', address, source: 'WhatsApp', rawText: raw,
-      concern: workContext, notes,
+      name: validName ? nameLine : '', phone, email: emails[0] || '', address, source: 'WhatsApp', rawText: raw,
+      concern: detail, notes, followup,
       whatsappIntake: {
-        summary: workContext || 'Aún no se identifica el trabajo solicitado.',
-        detected: [nameLine && 'Nombre: ' + nameLine, phone && 'Teléfono: ' + phone, emails[0] && 'Correo: ' + emails[0], address && 'Ubicación: ' + address].filter(Boolean),
+        summary: detail || 'Aún no se identifica el trabajo solicitado.',
+        detected: [validName && 'Nombre: ' + nameLine, phone && 'Teléfono: ' + phone, emails[0] && 'Correo: ' + emails[0], address && 'Ubicación: ' + address].filter(Boolean),
         missing,
         questionsText: missing.length ? 'Hola, para poder ayudarte con la instalación, ¿me confirmas: ' + missing.map(question => question.replace(/^¿|\?$/g, '')).join('; ') + '?' : ''
       }
@@ -144,11 +154,13 @@
   function normalizedContactText(value) {
     return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').replace(/[^a-z0-9]+/g, ' ').trim();
   }
-  function contactCandidates(parsed) {
+  function contactCandidates(parsed, includeAll = false) {
     const candidates = [];
     const byId = new Map();
+    const linkedLeads = client => (app.data.leads || []).filter(record => record.clientId === client.id || client.sourceLeadId === record.id);
+    const linkedWorks = client => (app.data.works || []).filter(record => record.clientId === client.id);
     (app.data.clients || []).forEach(record => {
-      const candidate = { type: 'client', record, aliases: [record] };
+      const candidate = { type: 'client', record, aliases: [record, ...linkedLeads(record), ...linkedWorks(record)] };
       candidates.push(candidate);
       byId.set('client:' + record.id, candidate);
     });
@@ -163,19 +175,29 @@
       candidates.push(candidate);
       byId.set('lead:' + record.id, candidate);
     });
+    (app.data.works || []).forEach(record => {
+      const client = (app.data.clients || []).find(item => item.id === record.clientId);
+      const lead = (app.data.leads || []).find(item => item.id === record.sourceLeadId || item.workId === record.id || (client && item.clientId === client.id));
+      candidates.push({ type: 'work', record, aliases: [record, client, lead].filter(Boolean) });
+    });
     const phone = app.phoneDigits ? app.phoneDigits(parsed.phone) : String(parsed.phone || '').replace(/\D/g, '');
     const email = String(parsed.email || '').trim().toLocaleLowerCase('es');
     const strong = new Set();
+    const matchAliases = candidate => candidate.type === 'work' ? [candidate.record] : candidate.aliases;
     if (phone.length >= 9) candidates.filter(candidate => candidate.aliases.some(alias =>
+      matchAliases(candidate).includes(alias) &&
       (app.phoneDigits ? app.phoneDigits(alias.phone) : String(alias.phone || '').replace(/\D/g, '')) === phone
     )).forEach(candidate => strong.add(candidate));
-    if (email) candidates.filter(candidate => candidate.aliases.some(alias => String(alias.email || '').trim().toLocaleLowerCase('es') === email))
+    if (email) candidates.filter(candidate => matchAliases(candidate).some(alias => String(alias.email || '').trim().toLocaleLowerCase('es') === email))
       .forEach(candidate => strong.add(candidate));
     if (strong.size) return Array.from(strong);
     const name = normalizedContactText(parsed.name);
-    if (name.length < 3) return [];
-    return candidates.filter(candidate => candidate.aliases.some(alias => [alias.name, alias.company]
-      .some(value => normalizedContactText(value) === name)));
+    if (name.length >= 3) {
+      const named = candidates.filter(candidate => matchAliases(candidate).some(alias => [alias.name, alias.company]
+        .some(value => normalizedContactText(value) === name)));
+      if (named.length) return named;
+    }
+    return includeAll ? candidates : [];
   }
   function openLeadDraft(parsed) {
     app.setView('leads');
@@ -216,22 +238,34 @@
       ['concern', parsed.concern, 'Trabajo solicitado']
     ];
     if (candidate.type === 'lead') fields.push(['source', parsed.source, 'Origen']);
-    const missingFields = fields.filter(([key, value]) => value && !String(record[key] || '').trim());
+    const destinations = candidate.type === 'work'
+      ? candidate.aliases.filter(alias => alias && ((app.data.leads || []).includes(alias) || (app.data.clients || []).includes(alias)))
+      : candidate.aliases.filter(alias => alias && (candidate.type === 'client' ? alias === record || (app.data.leads || []).includes(alias) : alias === record));
+    if (!destinations.length && candidate.type !== 'work') destinations.push(record);
+    const missingFields = destinations.flatMap(destination => fields
+      .filter(([key, value]) => value && !String(destination[key] || '').trim())
+      .map(([key, value, label]) => ({ destination, key, value, label })))
+      .filter((entry, index, list) => list.findIndex(other => other.destination === entry.destination && other.key === entry.key) === index);
     const fingerprint = app.CORE?.fingerprint ? app.CORE.fingerprint({ text: parsed.rawText }) : normalizedContactText(parsed.rawText);
     const duplicate = alreadyImported(candidate, parsed, fingerprint);
     const now = app.nowIso();
-    const lead = candidate.type === 'lead' ? record : candidate.aliases.find(alias => alias.stage != null);
+    const lead = candidate.type === 'lead' ? record : candidate.aliases.find(alias => (app.data.leads || []).includes(alias));
+    const client = candidate.type === 'client' ? record : candidate.aliases.find(alias => app.data.clients.includes(alias));
+    const linkedWorks = ['lead', 'client'].includes(candidate.type)
+      ? (app.data.works || []).filter(item => (candidate.type === 'lead' && (item.id === record.workId || item.sourceLeadId === record.id)) || (client && item.clientId === client.id))
+      : [];
+    const work = candidate.type === 'work' ? record : linkedWorks.length === 1 ? linkedWorks[0] : null;
     const activity = duplicate ? null : {
       id: app.uid(), kind: 'WhatsApp', date: String(now).slice(0, 10) || app.today,
       time: (String(now).match(/T(\d{2}:\d{2})/) || [])[1] || '', summary: parsed.rawText,
-      leadId: lead ? lead.id : '', clientId: candidate.type === 'client' ? record.id : record.clientId || '',
-      workId: '', contextType: candidate.type, contextId: record.id,
+      leadId: lead ? lead.id : '', clientId: client ? client.id : record.clientId || '',
+      workId: work ? work.id : '', contextType: candidate.type, contextId: record.id,
       activityOwnerType: candidate.type, activityOwnerId: record.id,
       whatsappImportFingerprint: fingerprint, createdAt: now, updatedAt: now
     };
     if (missingFields.length || activity) {
       const saved = app.commitChange(() => {
-        missingFields.forEach(([key, value]) => { record[key] = value; });
+        missingFields.forEach(({ destination, key, value }) => { destination[key] = value; });
         if (activity) {
           record.activityLog = Array.isArray(record.activityLog) ? record.activityLog : [];
           record.activityLog.unshift(activity);
@@ -244,10 +278,10 @@
       }
     }
     pendingWhatsAppImport = null;
-    app.setView(candidate.type === 'client' ? 'clients' : 'leads');
+    app.setView(candidate.type === 'client' ? 'clients' : candidate.type === 'work' ? 'works' : 'leads');
     app.renderDetail(candidate.type, record.id);
     const label = record.company || record.name || 'la ficha existente';
-    const added = missingFields.map(([, , title]) => title);
+    const added = Array.from(new Set(missingFields.map(entry => entry.label)));
     const message = (duplicate ? 'Ese chat ya estaba en el historial de ' : 'Chat añadido a la ficha de ') + label +
       (added.length ? '. Completé: ' + added.join(', ') + '.' : duplicate ? '; no repetí la conversación.' : '. Los datos ya estaban completos.');
     app.toast(message, 'good');
@@ -260,11 +294,23 @@
     if (!root) return app.toast('Hay varias fichas posibles. Abre la Bandeja para elegir el contacto.', 'bad');
     const options = matches.map(candidate => {
       const record = candidate.record;
-      const name = record.company || record.name || (candidate.type === 'client' ? 'Cliente' : 'Lead');
+      const client = candidate.type === 'work' ? (app.data.clients || []).find(item => item.id === record.clientId) : null;
+      const name = candidate.type === 'work'
+        ? (client && (client.name || client.company) || record.name || 'Obra') + ' · Obra: ' + (record.name || 'Sin nombre')
+        : record.company || record.name || (candidate.type === 'client' ? 'Cliente' : 'Lead');
       return '<button type="button" class="btn" data-action="whatsapp-import-match" data-type="' + candidate.type + '" data-id="' + app.esc(record.id) + '">' +
-        app.esc(name) + ' · ' + (candidate.type === 'client' ? 'Cliente' : 'Lead') + (record.phone ? ' · ' + app.esc(record.phone) : '') + '</button>';
+        app.esc(name) + ' · ' + (candidate.type === 'client' ? 'Cliente' : candidate.type === 'work' ? 'Obra' : 'Lead') + (record.phone ? ' · ' + app.esc(record.phone) : '') + '</button>';
     }).join('');
-    root.innerHTML = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="whatsapp-match-title"><div class="modal-head"><h2 id="whatsapp-match-title">¿A qué ficha añado este chat?</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body"><p>He encontrado varias fichas que coinciden. Elige la correcta para añadir el chat sin mezclar datos.</p><div class="quick-actions">' + options + '<button type="button" class="btn btn-primary" data-action="whatsapp-import-new-lead">Crear un lead nuevo</button></div></div></section></div>';
+    const matched = matches.length > 0 && contactCandidates(parsed).length > 0;
+    root.innerHTML = '<div class="modal-backdrop" data-action="backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="whatsapp-match-title"><div class="modal-head"><h2 id="whatsapp-match-title">¿A qué ficha añado este chat?</h2><button type="button" class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body"><p>' + (matched ? 'Hay varias fichas que coinciden. Elige la correcta para añadir el chat sin mezclar datos.' : 'No he podido reconocer con seguridad la ficha. Elige el lead, cliente o la obra ya creada para guardar allí la conversación. Así evitas duplicar el cliente.') + '</p>' + (parsed.whatsappIntake.detected.length ? '<p>' + parsed.whatsappIntake.detected.map(app.esc).join(' · ') + '</p>' : '') + '<div class="field"><label for="whatsapp-match-filter">Buscar ficha por nombre, teléfono o obra</label><input id="whatsapp-match-filter" type="search" autocomplete="off" placeholder="Escribe para filtrar"></div><div class="quick-actions" data-whatsapp-match-list>' + options + '<button type="button" class="btn btn-primary" data-action="whatsapp-import-new-lead">Crear un lead nuevo</button></div><p role="status" data-whatsapp-match-empty hidden>No hay fichas con ese texto.</p></div></section></div>';
+    const filter = root.querySelector?.('#whatsapp-match-filter');
+    filter?.addEventListener('input', () => {
+      const query = normalizedContactText(filter.value);
+      const buttons = Array.from(root.querySelectorAll('[data-action="whatsapp-import-match"]'));
+      buttons.forEach(button => { button.hidden = !!query && !normalizedContactText(button.textContent).includes(query); });
+      const empty = root.querySelector('[data-whatsapp-match-empty]');
+      if (empty) empty.hidden = buttons.some(button => !button.hidden);
+    });
     return true;
   }
   function receiveSharedText(text) {
@@ -272,6 +318,8 @@
     const matches = contactCandidates(parsed);
     if (matches.length === 1) return mergeSharedTextIntoContact(matches[0], parsed);
     if (matches.length > 1) return showContactMatchChoices(parsed, matches);
+    const existing = contactCandidates({}, true);
+    if (existing.length) return showContactMatchChoices(parsed, existing);
     return openLeadDraft(parsed);
   }
   window.__gcReceiveWhatsAppShare = encoded => {
@@ -550,7 +598,7 @@
   function handleContactosAction(action, target) {
     if (action === 'whatsapp-import-match') {
       const parsed = pendingWhatsAppImport;
-      const candidate = contactCandidates(parsed || {}).find(item => item.type === target.dataset.type && item.record.id === target.dataset.id);
+      const candidate = contactCandidates(parsed || {}, true).find(item => item.type === target.dataset.type && item.record.id === target.dataset.id);
       if (!parsed || !candidate) {
         pendingWhatsAppImport = null;
         app.toast('No se encontró esa ficha. Importa de nuevo el chat.', 'bad');

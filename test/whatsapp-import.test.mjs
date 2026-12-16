@@ -91,3 +91,47 @@ test('ambiguous WhatsApp matches require choosing a ficha instead of silently cr
   assert.equal(clients[1].activityLog.length, 1);
   assert.equal(importer.__state.detail.id, 'client-2');
 });
+
+test('unmatched WhatsApp export offers existing fichas before creating a new lead', () => {
+  const client = { id: 'client-1', name: 'Marlis', phone: '+34 600 111 222', activityLog: [] };
+  const lead = { id: 'lead-1', name: 'Marlis', clientId: client.id, phone: client.phone, activityLog: [] };
+  const work = { id: 'work-1', name: 'Instalación Marlis', clientId: client.id, activityLog: [] };
+  const importer = loadModule({ data: { leads: [lead], clients: [client], works: [work], inbox: [], company: {} } });
+  const chat = '16/12/2026, 13:15 - Cliente: Lo dejamos para principio de año.';
+
+  importer.receiveSharedText(chat);
+  assert.match(importer.__modal.innerHTML, /elige el lead, cliente o la obra ya creada/i);
+  assert.match(importer.__modal.innerHTML, /Instalación Marlis/);
+  assert.equal(importer.__state.form, null);
+  importer.handleContactosAction('whatsapp-import-match', { dataset: { type: 'client', id: 'client-1' } });
+  assert.equal(importer.__state.detail.type, 'client');
+  assert.equal(importer.__state.detail.id, 'client-1');
+  assert.equal(client.activityLog.length, 1);
+  assert.match(client.activityLog[0].summary, /principio de año/);
+  assert.match(lead.concern, /Seguimiento acordado/);
+  assert.equal(client.activityLog[0].leadId, lead.id);
+  assert.equal(client.activityLog[0].workId, work.id);
+});
+
+test('WhatsApp share title identifies the existing client and preserves its phone number', () => {
+  const client = { id: 'client-1', name: 'Marlis', phone: '+34 600 111 222', activityLog: [] };
+  const importer = loadModule({ data: { leads: [], clients: [client], works: [], inbox: [], company: {} } });
+  importer.receiveSharedText('Cliente: Chat de WhatsApp con marlis\n16/12/2026, 13:15 - Yo: Lo dejamos para principio de año.');
+  assert.equal(importer.__state.detail.type, 'client');
+  assert.equal(importer.__state.detail.id, client.id);
+  assert.equal(client.phone, '+34 600 111 222');
+  assert.equal(client.activityLog.length, 1);
+  assert.match(client.activityLog[0].summary, /principio de año/);
+  assert.match(client.concern, /Seguimiento acordado/);
+});
+
+test('WhatsApp sender labels are detected while generic Cliente labels are not treated as a name', () => {
+  const { parseSharedLead } = loadModule();
+  const sender = parseSharedLead('16/12/2026, 13:15 - Marlis: Lo dejamos para principio de año.');
+  const generic = parseSharedLead('16/12/2026, 13:15 - Cliente: Lo dejamos para principio de año.');
+  const sharedTitle = parseSharedLead('Cliente: Chat de WhatsApp con marlis\n16/12/2026, 13:15 - Yo: Lo dejamos para principio de año.');
+  assert.equal(sender.name, 'Marlis');
+  assert.match(sender.concern, /Seguimiento acordado/);
+  assert.equal(generic.name, '');
+  assert.equal(sharedTitle.name, 'marlis');
+});
