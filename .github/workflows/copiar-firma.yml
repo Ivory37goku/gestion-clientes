@@ -1,0 +1,95 @@
+# Uso único: copia la firma de Android de Gestión Clientes de GitHub a GitLab.
+# Solo se ejecuta al subir la rama claude/copiar-firma. Se borra al terminar.
+name: Copiar la firma de Android a GitLab
+
+on:
+  push:
+    branches: [claude/copiar-firma]
+
+permissions: {}
+
+concurrency: copiar-firma
+
+jobs:
+  copiar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Copiar y comprobar
+        shell: bash
+        env:
+          API: https://gitlab.com/api/v4
+          PROYECTO: '90655442'
+          ALIAS: gestion-clientes
+          CERTIFICADO: 546d049b2b94bee6ba92beaf40cd39b2b266ebbd7877768811efdf040df32506
+          GITLAB_TOKEN_TEMPORAL: ${{ secrets.GITLAB_TOKEN_TEMPORAL }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          #!/usr/bin/env bash
+          # Copia la firma de Android desde los secretos de GitHub a variables protegidas,
+          # enmascaradas y ocultas de GitLab. No muestra ni guarda ningún valor.
+          set -euo pipefail
+          umask 077
+          error() { echo "::error::$*"; exit 1; }
+
+          [[ -n "${GITLAB_TOKEN_TEMPORAL:-}" ]] || error "Falta el secreto GITLAB_TOKEN_TEMPORAL. No se ha hecho nada."
+          [[ -n "${ANDROID_KEYSTORE_BASE64:-}" && -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]] || error "Faltan los secretos de la firma en GitHub."
+
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf 'PRIVATE-TOKEN: %s' "$GITLAB_TOKEN_TEMPORAL" | tr -d '\r\n' > "$dir/cabecera"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' > "$dir/ANDROID_KEYSTORE_BASE64"
+          printf '%s' "$ANDROID_KEYSTORE_PASSWORD" > "$dir/ANDROID_KEYSTORE_PASSWORD"
+          unset GITLAB_TOKEN_TEMPORAL ANDROID_KEYSTORE_BASE64
+
+          # 1. La firma tiene que ser la de la app publicada.
+          base64 --decode < "$dir/ANDROID_KEYSTORE_BASE64" > "$dir/firma.p12" 2>/dev/null || error "La firma guardada en GitHub no es un base64 válido."
+          keytool -exportcert -keystore "$dir/firma.p12" -storetype PKCS12 -alias "$ALIAS" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD > "$dir/certificado" 2>/dev/null || error "No se pudo abrir la firma."
+          [[ "$(sha256sum < "$dir/certificado" | cut -d' ' -f1)" == "$CERTIFICADO" ]] || error "La firma no es la de la app publicada. No se ha copiado nada."
+          unset ANDROID_KEYSTORE_PASSWORD
+          echo "Firma correcta: es la de la app publicada."
+
+          # Devuelve el código HTTP; la respuesta queda en un archivo privado.
+          # Sin -L: el permiso nunca viaja a otro servidor.
+          pedir() { curl -sS --max-time 60 -o "$dir/respuesta" -w '%{http_code}' -H "@$dir/cabecera" "$@"; }
+
+          # 2. Se comprueba todo antes de escribir nada.
+          for clave in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD; do
+            estado="$(pedir "$API/projects/$PROYECTO/variables/$clave")"
+            case "$estado" in
+              404) ;;
+              200) error "$clave ya existe en GitLab. No se ha cambiado nada." ;;
+              401|403) error "GitLab no acepta el permiso temporal ($estado). No se ha cambiado nada." ;;
+              *) error "GitLab respondió $estado al consultar $clave. No se ha cambiado nada." ;;
+            esac
+          done
+
+          # 3. Las variables protegidas solo llegan a etiquetas protegidas.
+          estado="$(pedir "$API/projects/$PROYECTO/protected_tags/v%2A")"
+          if [[ "$estado" == 404 ]]; then
+            estado="$(pedir --data-urlencode 'name=v*' -d create_access_level=40 "$API/projects/$PROYECTO/protected_tags")"
+            [[ "$estado" == 201 ]] || error "No se pudieron proteger las etiquetas v* ($estado)."
+          elif [[ "$estado" != 200 ]]; then
+            error "GitLab respondió $estado al consultar las etiquetas protegidas."
+          fi
+          echo "Etiquetas v* protegidas."
+
+          # 4. Copia y comprobación. Si algo falla, se retira lo que haya creado esta ejecución.
+          creadas=()
+          retirar() {
+            for clave in "${creadas[@]}"; do pedir -X DELETE "$API/projects/$PROYECTO/variables/$clave" > /dev/null || true; done
+            error "$* Se ha retirado lo copiado."
+          }
+          for clave in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD; do
+            estado="$(pedir -d "key=$clave" --data-urlencode "value@$dir/$clave" -d protected=true \
+              -d masked_and_hidden=true -d raw=true "$API/projects/$PROYECTO/variables")" || retirar "Se cortó la conexión al copiar $clave."
+            [[ "$estado" == 201 ]] || retirar "GitLab no aceptó $clave ($estado)."
+            creadas+=("$clave")
+            estado="$(pedir "$API/projects/$PROYECTO/variables/$clave")" || retirar "Se cortó la conexión al comprobar $clave."
+            [[ "$estado" == 200 ]] && jq -e '.protected and .masked and .hidden and .raw' "$dir/respuesta" > /dev/null \
+              || retirar "$clave no quedó protegida y oculta."
+            echo "$clave copiada: protegida y oculta."
+          done
+          echo "Terminado. Borra ahora el permiso temporal en GitLab y el secreto GITLAB_TOKEN_TEMPORAL en GitHub."
