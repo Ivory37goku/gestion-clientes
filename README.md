@@ -1,4 +1,4 @@
-# Gestión Clientes · 1.0.67
+# Gestión Clientes · 1.0.76
 
 <!-- inicio estable -->
 **[Última versión estable · v1.0.74](https://github.com/Ivory37goku/gestion-clientes/releases/latest)**
@@ -23,12 +23,12 @@ Desde el primer contacto hasta la factura, el equipo puede seguir cada instalaci
 
 Gestión Clientes y Control Laboral comparten el acceso. Cada aplicación sincroniza sus registros en su propia tabla privada en Cloudflare D1.
 
-## Novedades de la versión 1.0.67
+## Novedades de la versión 1.0.76
 
-- El APK firmado se genera durante la compilación y se publica en GitHub Releases. La web y sus actualizaciones se publican por separado.
-- WebView bloquea el acceso entre archivos locales.
-- La Bandeja muestra el resultado del envío junto al borrador. El código de vinculación aparece cuando ya está configurado el conector del ordenador.
-- La restauración admite copias JSON parciales y conserva las colecciones que el archivo no incluye.
+- La Bandeja es ahora un chat: conversaciones con aviso «Por responder», respuestas rápidas con el nombre del cliente y mensajes que se recuerdan como enviados.
+- En Clientes hay botones para llamar y escribir sin abrir la ficha.
+- En el móvil hay una barra inferior, letra y botones más grandes, y Leads, Obras y Tareas se abren en lista.
+- Los botones de la Agenda ya no se salen de la pantalla.
 
 ## Descarga e instalación
 
@@ -46,11 +46,12 @@ Consulta las [notas de publicación](https://github.com/Ivory37goku/gestion-clie
 
 ## WhatsApp desde la Bandeja
 
-En Windows y Linux, abre **Bandeja → Conectar WhatsApp**. La primera vez, escanea el QR desde **WhatsApp → Dispositivos vinculados → Vincular un dispositivo**. Si ya vinculaste el EXE, pulsa **Conectar WhatsApp** para recuperar la sesión guardada cuando arranques la app.
+En Windows y Linux, abre **Bandeja → Importar un chat y conexión de WhatsApp → Conectar WhatsApp**. La primera vez, escanea el QR desde **WhatsApp → Dispositivos vinculados → Vincular un dispositivo**. Si ya vinculaste el EXE, pulsa **Conectar WhatsApp** para recuperar la sesión guardada cuando arranques la app.
 
-1. Crea una conversación en **Bandeja** y vincúlala a un lead o cliente con teléfono.
-2. Escribe el mensaje, selecciona **Borrador de respuesta** y pulsa **Guardar en bandeja**.
-3. Pulsa **Enviar por WhatsApp**, comprueba el destinatario y confirma. **Revisar en WhatsApp** abre el borrador en la app de WhatsApp para enviarlo manualmente.
+1. En **Bandeja**, pulsa **Nueva conversación** y elige un lead o cliente con teléfono. También puedes pulsar **Escribir** en la lista de clientes.
+2. Escribe el mensaje o usa una respuesta rápida.
+3. Con el ordenador conectado, pulsa **Enviar** y confirma el destinatario. Sin conexión, **Enviar por WhatsApp** abre WhatsApp con el texto preparado; al volver, pulsa **Sí, enviado** para guardarlo como enviado.
+4. Los mensajes del cliente no llegan solos: guárdalos con **Anotar como recibido**.
 
 ![Estado de WhatsApp conectado en la Bandeja de escritorio](screenshots/whatsapp-escritorio.png)
 
@@ -66,7 +67,7 @@ Si todavía no has vinculado el ordenador y tienes WhatsApp en el mismo teléfon
 
 Las capturas de WhatsApp usan una conexión simulada.
 
-En Android y web, **Obtener código** aparece tras guardar el conector del ordenador, que genera el código mediante la sesión de escritorio. Para abrir un borrador directamente en WhatsApp, usa **Revisar en WhatsApp** desde la conversación.
+En Android y web, **Obtener código** aparece tras guardar el conector del ordenador, que genera el código mediante la sesión de escritorio. Para abrir un borrador directamente en WhatsApp, usa **Abrir en WhatsApp** desde la conversación.
 
 ## Vista general
 

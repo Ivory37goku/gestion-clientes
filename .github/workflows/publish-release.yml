@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   check-release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       publish: ${{ steps.result.outputs.publish }}
     steps:
@@ -159,7 +159,7 @@ jobs:
   linux:
     needs: [check-release]
     if: needs.check-release.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
