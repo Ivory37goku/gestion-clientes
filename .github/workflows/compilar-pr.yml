@@ -1,0 +1,62 @@
+name: Compilar sin publicar
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: compilar-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:linux -- --publish never
+      - name: Comprobar el AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          image="$GITHUB_WORKSPACE/desktop-dist/gestion-clientes-$version-linux-x64.AppImage"
+          test -x "$image"
+          cd "$RUNNER_TEMP"
+          "$image" --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          test -s squashfs-root/resources/app.asar
+          xvfb-run -a bash -euo pipefail -c '
+            ./squashfs-root/AppRun --no-sandbox --disable-gpu --remote-debugging-port=9222 > app.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            for attempt in {1..20}; do
+              if curl -fsS http://127.0.0.1:9222/json/list 2>/dev/null | grep -Fq "Clientes"; then exit 0; fi
+              kill -0 "$pid" || break
+              sleep 1
+            done
+            cat app.log
+            exit 1
+          '
+      - name: Preparar instalador DEB
+        shell: bash
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          bash scripts/package-linux-deb.sh "$version" "desktop-dist/gestion-clientes-$version-linux-x64.AppImage" "desktop-dist/gestion-clientes-$version-linux-amd64.deb"
+      - name: Preparar instalador RPM
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends rpm
+          version="$(node -p 'require("./package.json").version')"
+          bash scripts/package-linux-rpm.sh "$version" "desktop-dist/gestion-clientes-$version-linux-amd64.deb" "desktop-dist/gestion-clientes-$version-linux-x86_64.rpm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-prueba
+          path: |
+            desktop-dist/*.AppImage
+            desktop-dist/*.deb
+            desktop-dist/*.rpm
+          if-no-files-found: error

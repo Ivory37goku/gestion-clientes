@@ -306,7 +306,19 @@
     return false;
   }
 
+  let started = false;
+  function startCloudSync() {
+    if (started) return;
+    started = true;
+    const sync = () => { if (app.cloudUser) syncCloud(false); };
+    const syncVisible = () => { if (!document.hidden) sync(); };
+    window.addEventListener('online', sync);
+    document.addEventListener('visibilitychange', syncVisible);
+    setInterval(syncVisible, 60000);
+  }
+
   return {
+    startCloudSync,
     handleNubeAction,
     accountMismatch,
     canUseCloudData,
