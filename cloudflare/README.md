@@ -10,6 +10,10 @@
 4. Despliega con `wrangler deploy`. Prueba la entrega de correo, la verificación y los dos flujos de sincronización con una cuenta de prueba. Comprueba los enlaces existentes y recupera un adjunto con su cuenta propietaria antes de publicar los instaladores.
 5. Comprueba si hubo cambios en el origen desde la exportación y reconcilia cualquier cambio antes de activar las nuevas versiones. Publica ambas versiones después de verificar la transición.
 
+## WhatsApp oficial
+
+Es opcional y permanece apagado sin sus secretos. Los pasos están en [`docs/whatsapp-oficial.md`](../docs/whatsapp-oficial.md). La migración `0003_whatsapp.sql` debe aplicarse antes de desplegar, porque la limpieza de cada hora usa su tabla.
+
 ## Pruebas
 
 `npm test` ejecuta la autenticación, las reglas de concurrencia y el aislamiento de datos y adjuntos del Worker contra SQLite local. El envío del correo se simula durante la prueba. Para inspeccionar cobertura: `node --experimental-test-coverage --test`; el objetivo es llegar al 80% antes de declarar cobertura completa. La suite no contacta un D1 remoto ni envía correo real.
