@@ -14,9 +14,12 @@ const allowedOrigins = new Set([
   'https://appassets.androidplatform.net'
 ]);
 
+const apiPolicy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox";
+
 function response(request, body, status = 200) {
   const origin = corsOrigin(request);
   const headers = {
+    'Content-Security-Policy': apiPolicy,
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
@@ -294,10 +297,11 @@ export default {
     if (!auth && !syncTable && url.pathname !== proposalPath && url.pathname !== attachmentPath) return response(request, { error: 'Ruta no disponible.' }, 404);
     if (request.method === 'OPTIONS') {
       const origin = corsOrigin(request);
-      if (!origin) return new Response(null, { status: 403 });
+      if (!origin) return new Response(null, { status: 403, headers: { 'Content-Security-Policy': apiPolicy } });
       return new Response(null, {
         status: 204,
         headers: {
+          'Content-Security-Policy': apiPolicy,
           'Access-Control-Allow-Origin': origin,
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization',

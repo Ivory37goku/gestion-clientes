@@ -32,7 +32,7 @@ jobs:
           # se usa CSP en meta. unsafe-inline queda temporalmente por vistas con código inline.
           python3 - <<'PY'
           from pathlib import Path
-          for name in ('index.html', 'apk.html', 'cliente.html', 'privacidad-whatsapp.html'):
+          for name in ('apk.html', 'cliente.html', 'privacidad-whatsapp.html'):
               path = Path('_site') / name
               html = path.read_text()
               policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://ivory37-d1-api.ivory4648.workers.dev https://api.github.com https://raw.githubusercontent.com; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
