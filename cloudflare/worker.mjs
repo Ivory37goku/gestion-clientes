@@ -1,4 +1,5 @@
 import { authRequest, sessionUser } from './accounts.mjs';
+import { cleanWhatsappMessages, messagesPath, webhookPath, whatsappRequest } from './whatsapp.mjs';
 
 const proposalPath = '/api/quote-share';
 const attachmentPath = '/api/sync/attachments';
@@ -294,7 +295,8 @@ export default {
     const url = new URL(request.url);
     const syncTable = syncTables.get(url.pathname);
     const auth = url.pathname.startsWith('/api/auth/');
-    if (!auth && !syncTable && url.pathname !== proposalPath && url.pathname !== attachmentPath) return response(request, { error: 'Ruta no disponible.' }, 404);
+    const whatsapp = url.pathname === webhookPath || url.pathname === messagesPath;
+    if (!auth && !whatsapp && !syncTable && url.pathname !== proposalPath && url.pathname !== attachmentPath) return response(request, { error: 'Ruta no disponible.' }, 404);
     if (request.method === 'OPTIONS') {
       const origin = corsOrigin(request);
       if (!origin) return new Response(null, { status: 403, headers: { 'Content-Security-Policy': apiPolicy } });
@@ -313,6 +315,7 @@ export default {
     const now = new Date().toISOString();
     try {
       if (auth) return await authRequest(request, env, url.pathname, readJson, (body, status) => response(request, body, status));
+      if (whatsapp) return await whatsappRequest(request, env, readJson, (body, status) => response(request, body, status));
       if (url.pathname === attachmentPath) return await syncAttachment(request, env.SYNC_DB, url);
       if (syncTable) return await syncData(request, env.SYNC_DB, url, syncTable);
       if (request.method === 'GET') return await getProposal(request, env.DB, url.searchParams.get('token'), now);
@@ -329,5 +332,8 @@ export default {
       console.error('gestion-clientes-api failed', error instanceof Error ? error.name : 'Error', frames);
       return response(request, { error: 'No se pudo procesar la solicitud.' }, 500);
     }
+  },
+  async scheduled(event, env) {
+    await cleanWhatsappMessages(env.SYNC_DB);
   }
 };

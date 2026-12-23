@@ -416,3 +416,72 @@ test('keeps the phone screens inside the viewport', async (t) => {
   await page.locator('.sidebar.open button.nav-item[data-view="agenda"]').click();
   await page.getByRole('heading', { name: 'Agenda', exact: true }).waitFor();
 });
+
+test('receives and answers official WhatsApp messages inside the app', async (t) => {
+  const { page, url } = await openApp(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const message = (id, phone, text, revision, extra) => ({
+    id, direction: 'in', phone, name: '', text, status: 'received', error: '', created_at: new Date().toISOString(), revision, ...extra
+  });
+  let rows = [message('m1', '34600123456', '¿Cuánto cuesta?', 1), message('m2', '34611222333', 'Hola, soy nuevo', 2, { name: 'Pedro Sol' })];
+  const sent = [];
+  let offline = true;
+  await page.route('https://ivory37-d1-api.ivory4648.workers.dev/**', async route => {
+    const request = route.request();
+    const target = new URL(request.url());
+    if (target.pathname !== '/api/sync/whatsapp') {
+      return route.fulfill({ json: request.method() === 'POST' ? { data: { updated_at: new Date().toISOString() } } : { data: null } });
+    }
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON();
+      sent.push(body);
+      if (offline) { offline = false; return route.abort(); }
+      const saved = message(body.id, body.phone, body.text, rows.length + 1, { direction: 'out', status: 'sent' });
+      rows.push(saved);
+      return route.fulfill({ json: { message: saved } });
+    }
+    const after = Number(target.searchParams.get('after'));
+    return route.fulfill({ json: { enabled: true, messages: rows.filter(row => row.revision > after), cursor: rows.at(-1).revision, more: false } });
+  });
+  await page.addInitScript(data => {
+    if (window.top !== window) return;
+    localStorage.setItem('gestion_clientes_d1_session', JSON.stringify({ access_token: 'a'.repeat(64), expires_at: 9999999999, user: { id: 'u1', email: 'test@example.com' } }));
+    if (!localStorage.getItem('gestion_clientes_data_v1')) localStorage.setItem('gestion_clientes_data_v1', JSON.stringify(data));
+  }, { ...chatData, inbox: [] });
+  await page.goto(url);
+  await page.waitForFunction(() => document.getElementById('inbox-count-tab').textContent === '2');
+  await page.locator('.bottom-nav [data-view="inbox"]').click();
+  await page.locator('.inbox-row').filter({ hasText: 'Ana Pérez' }).click();
+  const composer = page.getByLabel('Escribe un mensaje');
+  const send = page.getByRole('button', { name: 'Enviar', exact: true });
+  await composer.fill('Te lo calculo hoy');
+  await send.click();
+  await page.getByText('Sin conexión.', { exact: false }).waitFor();
+  assert.equal(await composer.inputValue(), 'Te lo calculo hoy');
+  await send.click();
+  await page.locator('.inbox-message.is-sent').filter({ hasText: 'Enviado' }).waitFor();
+  assert.equal(await composer.inputValue(), '');
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].id, sent[1].id);
+  assert.equal(sent[1].phone, '34600123456');
+  await composer.fill('A medio escribir');
+  rows.push(message('m3', '34600123456', 'Perfecto, gracias', rows.length + 1));
+  await page.locator('.inbox-message').filter({ hasText: 'Perfecto, gracias' }).waitFor({ timeout: 12000 });
+  assert.equal(await composer.inputValue(), 'A medio escribir');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'inbox-text');
+  await page.getByRole('button', { name: 'Volver a las conversaciones' }).click();
+  await page.locator('.inbox-row').filter({ hasText: 'Pedro Sol' }).click();
+  await page.getByRole('button', { name: 'Crear lead' }).click();
+  const form = page.locator('#entity-form');
+  assert.equal(await form.locator('[name="name"]').inputValue(), 'Pedro Sol');
+  assert.equal(await form.locator('[name="phone"]').inputValue(), '+34611222333');
+  await form.locator('button[type="submit"]').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
+  await page.locator('.bottom-nav [data-view="inbox"]').click();
+  await page.locator('.inbox-chat-head').getByRole('button', { name: 'Ficha' }).waitFor();
+  await page.locator('.inbox-message').filter({ hasText: 'Hola, soy nuevo' }).waitFor();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('gestion_clientes_data_v1')).inbox);
+  assert.deepEqual(stored, []);
+  assert.deepEqual(errors, []);
+});

@@ -40,6 +40,94 @@
   let pendingWhatsAppImport = null;
   let activeThread = '';
   const composerTexts = new Map();
+  // WhatsApp oficial: los mensajes viven en el servidor y aquí solo se guarda una copia en memoria.
+  const officialMessages = new Map();
+  const officialAttempts = new Map();
+  let officialEnabled = false;
+  let officialUser = '';
+  let officialCursor = 0;
+  let officialBusy = false;
+  let officialNext = 0;
+  let officialLast = 0;
+  const officialStatus = { sending: 'Enviando…', unknown: 'Sin confirmar', sent: 'Enviado ✓', delivered: 'Entregado ✓✓', read: 'Leído ✓✓', failed: 'No enviado' };
+
+  async function officialRequest(query, payload) {
+    const { data } = await app.cloudAuth.getSession();
+    if (!data.session) throw new Error('Inicia sesión para usar WhatsApp.');
+    const response = await fetch(new URL('/api/sync/whatsapp' + query, window.GESTION_CLIENTES_D1_CONFIG.syncWorkerUrl), {
+      method: payload ? 'POST' : 'GET',
+      headers: { Authorization: 'Bearer ' + data.session.access_token, ...(payload ? { 'Content-Type': 'application/json' } : {}) },
+      body: payload && JSON.stringify(payload), cache: 'no-store', credentials: 'omit', redirect: 'error'
+    });
+    const result = await response.json();
+    if (!response.ok) throw Object.assign(new Error(result.error || 'WhatsApp no está disponible.'), { status: response.status });
+    return result;
+  }
+
+  async function pollOfficial() {
+    const user = app.cloudUser?.id || '';
+    if (user !== officialUser) {
+      officialMessages.clear();
+      officialAttempts.clear();
+      officialEnabled = false;
+      officialCursor = 0;
+      officialNext = 0;
+      officialUser = user;
+    }
+    if (!user || !app.cloudAuth || officialBusy || document.hidden || !navigator.onLine) return;
+    // Con la Bandeja abierta y WhatsApp activo se consulta más a menudo.
+    if (Date.now() < (officialEnabled && app.view === 'inbox' ? Math.min(officialNext, officialLast + 8000) : officialNext)) return;
+    officialLast = Date.now();
+    officialBusy = true;
+    let received = [];
+    let changed = false;
+    try {
+      const first = !officialCursor;
+      let result;
+      do {
+        result = await officialRequest(officialCursor ? '?after=' + officialCursor : '');
+        if (officialUser !== (app.cloudUser?.id || '')) return;
+        changed ||= officialEnabled !== (result.enabled === true);
+        officialEnabled = result.enabled === true;
+        for (const message of result.messages || []) {
+          if (!first && message.direction === 'in' && !officialMessages.has(message.id)) received.push(message);
+          officialMessages.set(message.id, message);
+          changed = true;
+        }
+        officialCursor = result.cursor || officialCursor;
+      } while (result.more);
+      officialNext = Date.now() + (officialEnabled ? 45000 : 600000);
+    } catch (_) {
+      officialNext = Date.now() + 60000;
+    } finally {
+      officialBusy = false;
+    }
+    if (changed) refreshInbox();
+    if (received.length && !(app.view === 'inbox' && activeThread)) {
+      app.toast(received.length === 1 ? 'Nuevo mensaje de WhatsApp.' : received.length + ' mensajes nuevos de WhatsApp.', 'good');
+    }
+  }
+
+  // Mientras se escribe solo se cambia el historial, para no cortar el teclado.
+  function refreshInbox() {
+    const pending = String(inboxPending() || '');
+    for (const id of ['inbox-count', 'inbox-count-tab']) {
+      const badge = document.getElementById(id);
+      if (badge) badge.textContent = pending;
+    }
+    if (app.view !== 'inbox') return;
+    if (app.$('#modal-root').children.length) { app.cloudRefreshPending = true; return; }
+    const history = document.querySelector('.inbox-history');
+    const thread = history && readInbox().find(row => row.id === activeThread);
+    if (thread && document.activeElement?.id === 'inbox-text' && document.querySelector('[data-official]')) {
+      history.innerHTML = renderMessages(thread, threadContact(thread));
+      history.scrollTop = history.scrollHeight;
+    } else if (!document.activeElement?.closest?.('.inbox-tools, .inbox-new')) app.render();
+  }
+  if (document.addEventListener) {
+    setInterval(() => void pollOfficial(), 2000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) officialNext = 0; });
+  }
   if (document.addEventListener) document.addEventListener('input', event => {
     if (event.target.id === 'inbox-text') composerTexts.set(event.target.form.dataset.threadId, event.target.value);
   });
@@ -363,10 +451,39 @@
       if (!groups.has(id)) groups.set(id, { id, type: entry.type, contactId: entry.contactId, messages: [] });
       if (typeof entry.text === 'string' && entry.text) groups.get(id).messages.push(entry);
     }
+    if (officialMessages.size) addOfficialMessages(groups);
     return Array.from(groups.values(), thread => {
       thread.messages.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || a.id.localeCompare(b.id));
       return thread;
     });
+  }
+
+  function addOfficialMessages(groups) {
+    const byPhone = new Map();
+    const threads = new Map();
+    for (const thread of groups.values()) {
+      const found = threadContact(thread);
+      if (found) threads.set(found.type + ':' + found.record.id, thread.id);
+    }
+    for (const [type, rows] of [['client', app.data.clients], ['lead', app.data.leads]]) {
+      for (const row of rows) {
+        const digits = app.phoneDigits(row.phone);
+        if (digits && !byPhone.has(digits)) byPhone.set(digits, { type, contactId: row.id });
+      }
+    }
+    for (const message of officialMessages.values()) {
+      const contact = byPhone.get(message.phone) || { type: 'phone', contactId: message.phone };
+      const key = contact.type + ':' + contact.contactId;
+      const id = threads.get(key) || key;
+      if (!groups.has(id)) groups.set(id, { id, ...contact, messages: [] });
+      groups.get(id).messages.push({
+        id: message.id, text: message.text, draft: false, sent: message.direction === 'out', createdAt: message.created_at,
+        official: message.status, error: message.error
+      });
+    }
+  }
+  function officialName(phone) {
+    return Array.from(officialMessages.values()).findLast(message => message.phone === phone && message.name)?.name || '+' + phone;
   }
 
   function renderInbox() {
@@ -390,6 +507,10 @@
     try { threads = readInbox(); }
     catch (_) { return heading + app.card('Bandeja no disponible', '<p>Revisa el almacenamiento de este dispositivo.</p>'); }
     threads.sort((a, b) => threadStamp(b).localeCompare(threadStamp(a)));
+    if (activeThread.startsWith('phone:') && !threads.some(thread => thread.id === activeThread)) {
+      // Se acaba de crear la ficha de ese número: la conversación continúa en ella.
+      activeThread = threads.find(thread => app.phoneDigits(threadContact(thread)?.record.phone) === activeThread.slice(6))?.id || '';
+    }
     let current = threads.find(thread => thread.id === activeThread);
     if (!current && activeThread) {
       const [type, ...parts] = activeThread.split(':');
@@ -416,7 +537,8 @@
     const toolsOpen = previousTools ? previousTools.open : !threads.length && !current;
     const tools = '<details class="inbox-tools" data-inbox-tools' + (toolsOpen ? ' open' : '') + '><summary>Importar un chat y conexión de WhatsApp</summary><div class="stack">' +
       app.card('Crear lead desde WhatsApp Business', capture + '<p class="hint">En WhatsApp Business abre la conversación, pulsa ⋮ → Más → Exportar chat → Sin archivos multimedia y elige Gestión Clientes. Se importará el archivo de texto y se abrirá un borrador para revisar; el teléfono solo se rellenará si aparece escrito en el chat. Si Gestión Clientes no aparece en la lista, guarda la exportación .txt en el dispositivo y ábrela con el selector de archivos de aquí.</p>') +
-      connection + '</div></details>';
+      app.card('WhatsApp oficial', '<p>' + (officialEnabled ? 'Conectado. Los mensajes de tus clientes llegan a esta Bandeja.'
+        : app.cloudUser ? 'Todavía no está activado para tu cuenta.' : 'Inicia sesión en Ajustes → Datos y nube para comprobar si está activado.') + '</p>') + connection + '</div></details>';
     const hadFocus = document.activeElement?.id === 'inbox-text';
     setTimeout(() => {
       const history = document.querySelector('.inbox-history');
@@ -430,12 +552,10 @@
     return '<div class="inbox-view' + (current ? ' has-chat' : '') + '">' + heading + '<div class="inbox-layout">' + listPane + renderChat(current) + '</div>' + tools + '</div>';
   }
 
-  function renderChat(thread) {
-    if (!thread) return '<section class="card inbox-chat inbox-chat-empty"><p class="muted">Elige una conversación o abre una nueva.</p></section>';
-    const found = threadContact(thread);
-    const name = contactName(found);
+  function renderMessages(thread, found) {
     const phoneUrl = found && app.whatsappUrl(found.record.phone, '');
-    const connected = Boolean(nativeWhatsApp || relay);
+    const official = officialEnabled && phoneUrl;
+    const connected = Boolean(official || nativeWhatsApp || relay);
     const messages = thread.messages.map(message => {
       const status = whatsappSends.get(message.id);
       const id = ' data-id="' + app.esc(message.id) + '"';
@@ -448,31 +568,50 @@
         actions = '<div class="inbox-bubble-actions">' + (message.openedAt ? app.btn('Sí, enviado', 'inbox-mark-sent', 'btn-sm btn-primary', id) : '') + send + openLink +
           app.btn('Descartar', 'inbox-discard', 'btn-sm', id + (status === 'pending' ? ' disabled' : '')) + '</div>' +
           (connected ? '<div role="status" class="inbox-send-status" data-whatsapp-send-status>' + app.esc(whatsappSendLabels[status] || '') + '</div>' : '');
-      } else if (message.sent) state = 'Enviado ✓';
+      } else if (message.official && message.sent) state = message.error || officialStatus[message.official];
+      else if (message.sent) state = 'Enviado ✓';
       const time = messageTime(message);
-      return '<div class="inbox-message ' + (message.draft ? 'is-draft' : message.sent ? 'is-sent' : 'is-received') + '"><p>' + app.esc(message.text) + '</p><small>' +
+      return '<div class="inbox-message ' + (message.draft ? 'is-draft' : message.sent ? 'is-sent' : 'is-received') + (message.error ? ' is-failed' : '') + '"><p>' + app.esc(message.text) + '</p><small>' +
         app.esc([state, time].filter(Boolean).join(' · ')) + '</small>' + actions + '</div>';
     }).join('');
-    const first = String(found?.record.name || '').trim().split(/\s+/)[0] || '';
+    return messages || '<p class="muted">Escribe el primer mensaje.</p>';
+  }
+
+  function renderChat(thread) {
+    if (!thread) return '<section class="card inbox-chat inbox-chat-empty"><p class="muted">Elige una conversación o abre una nueva.</p></section>';
+    const found = threadContact(thread);
+    const name = contactName(found);
+    const phoneUrl = found && app.whatsappUrl(found.record.phone, '');
+    const official = officialEnabled && phoneUrl;
+    const connected = Boolean(nativeWhatsApp || relay);
+    const first = String(found?.record.name || '').trim().split(/\s+/)[0].replace(/^\+.*/, '');
     const hello = 'Hola' + (first ? ' ' + first : '') + '. ';
     const replies = [
       ['Pedir datos', hello + 'Para prepararte una propuesta, ¿me dices la ubicación de la instalación y me envías una factura de luz reciente?'],
       ['Concertar visita', hello + '¿Qué día y a qué hora te viene bien que pasemos a verlo?'],
       ['Agradecer', hello + 'Gracias por contactar con nosotros. He anotado tu consulta y te respondo lo antes posible.']
     ].map(([label, message]) => '<button class="btn btn-sm" type="button" data-action="inbox-reply" data-message="' + app.esc(message) + '">' + label + '</button>').join('');
+    const last = thread.messages.filter(message => message.official && !message.sent).at(-1);
+    const open = official && last && Date.now() - Date.parse(last.createdAt) < 86400000;
     const mainAction = !phoneUrl ? '<p class="hint">Añade un teléfono válido en la ficha para poder escribirle por WhatsApp.</p>'
-      : connected ? app.btn('Enviar', 'inbox-composer-send', 'btn-primary', ' type="button"')
-        : '<a class="btn btn-primary" href="' + app.esc(phoneUrl) + '" target="_blank" rel="noopener" data-action="inbox-open-whatsapp">Enviar por WhatsApp</a>';
+      : open || !official && connected ? app.btn('Enviar', 'inbox-composer-send', 'btn-primary', ' type="button"')
+        : '<a class="btn btn-primary" href="' + app.esc(phoneUrl) + '" target="_blank" rel="noopener" data-action="inbox-open-whatsapp">Enviar por WhatsApp</a>' +
+          (official ? '<p class="hint">Para contestar sin salir de la app, el cliente tiene que haberte escrito en las últimas 24 horas.</p>' : '');
     const digits = found ? app.phoneDigits(found.record.phone) : '';
     return '<section class="card inbox-chat" aria-label="Conversación con ' + app.esc(name) + '"><header class="inbox-chat-head"><button type="button" class="icon-btn inbox-back" data-action="inbox-back" aria-label="Volver a las conversaciones">←</button><div><h2>' + app.esc(name) + '</h2><small>' + app.esc(found?.record.phone || 'Sin teléfono') + '</small></div>' +
       (phoneUrl ? '<a class="btn btn-sm" href="tel:+' + digits + '">Llamar</a>' : '') +
-      (found ? app.btn('Ficha', 'detail', 'btn-sm', ' data-type="' + found.type + '" data-id="' + app.esc(found.record.id) + '"') : '') + '</header>' +
-      '<div class="inbox-history">' + (messages || '<p class="muted">Escribe el primer mensaje.</p>') + '</div>' +
-      '<form class="inbox-composer" data-thread-id="' + app.esc(thread.id) + '"><div class="inbox-replies">' + replies + '</div><textarea id="inbox-text" aria-label="Escribe un mensaje" placeholder="Escribe un mensaje…" maxlength="4000" rows="2"></textarea>' +
-      '<div class="inbox-composer-actions">' + mainAction + app.btn('Anotar como recibido', 'inbox-save-incoming', 'btn-sm', ' type="button"') + app.btn('Guardar borrador', 'inbox-save-draft', 'btn-sm', ' type="button"') + '</div></form></section>';
+      (found?.type === 'phone' ? app.btn('Crear lead', 'inbox-new-lead', 'btn-sm', ' data-phone="' + app.esc(found.record.phone) + '" data-name="' + app.esc(found.record.name) + '"')
+        : found ? app.btn('Ficha', 'detail', 'btn-sm', ' data-type="' + found.type + '" data-id="' + app.esc(found.record.id) + '"') : '') + '</header>' +
+      '<div class="inbox-history">' + renderMessages(thread, found) + '</div>' +
+      '<form class="inbox-composer"' + (official ? ' data-official' : '') + ' data-thread-id="' + app.esc(thread.id) + '"><div class="inbox-replies">' + replies + '</div><textarea id="inbox-text" aria-label="Escribe un mensaje" placeholder="Escribe un mensaje…" maxlength="4000" rows="2"></textarea>' +
+      '<div class="inbox-composer-actions">' + mainAction + (official || thread.type === 'phone' ? '' : app.btn('Anotar como recibido', 'inbox-save-incoming', 'btn-sm', ' type="button"')) +
+      (thread.type === 'phone' ? '' : app.btn('Guardar borrador', 'inbox-save-draft', 'btn-sm', ' type="button"')) + '</div></form></section>';
   }
 
   function threadContact(thread) {
+    if (thread.type === 'phone') {
+      return officialMessages.size ? { type: 'phone', record: { id: thread.contactId, name: officialName(thread.contactId), phone: '+' + thread.contactId } } : null;
+    }
     const lead = thread.type === 'lead' ? app.data.leads.find(row => row.id === thread.contactId) : null;
     const clientId = thread.type === 'client' ? thread.contactId : lead && lead.clientId;
     const client = clientId && app.data.clients.find(row => row.id === clientId);
@@ -519,6 +658,47 @@
     return app.commitChange(() => {
       const message = app.data.inbox.find(row => row.id === id && row.draft);
       if (message) Object.assign(message, fields, { updatedAt: app.nowIso() });
+    });
+  }
+  // El mismo texto conserva su identificador: si la red falla, repetirlo no lo envía dos veces.
+  async function sendOfficial(button, draft) {
+    const input = document.getElementById('inbox-text');
+    const threadId = input?.form.dataset.threadId || '';
+    const text = String(draft ? draft.text : input?.value || '').trim();
+    const thread = readInbox().find(row => row.id === threadId);
+    const found = thread && threadContact(thread);
+    if (!text || !found) {
+      app.toast('Escribe primero el mensaje.', 'bad');
+      input?.focus();
+      return;
+    }
+    const key = threadId + '\n' + text;
+    const id = draft ? draft.id.replace(/[^\w-]/g, '-').slice(-80) : officialAttempts.get(key) || app.uid();
+    officialAttempts.set(key, id);
+    button.disabled = true;
+    try {
+      const { message } = await officialRequest('', { id, phone: app.phoneDigits(found.record.phone), text });
+      officialAttempts.delete(key);
+      officialMessages.set(message.id, message);
+      if (draft) removeMessage(draft.id);
+      else {
+        if (composerTexts.get(threadId)?.trim() === text) composerTexts.delete(threadId);
+        const current = document.getElementById('inbox-text');
+        if (current?.form.dataset.threadId === threadId && current.value.trim() === text) current.value = '';
+      }
+      if (message.error) app.toast(message.error, 'bad');
+      if (app.view === 'inbox') app.render();
+    } catch (error) {
+      app.toast(error.status ? error.message : 'Sin conexión. El texto sigue aquí para que lo intentes de nuevo.', 'bad');
+    } finally {
+      button.disabled = false;
+    }
+  }
+  function removeMessage(id) {
+    return app.commitChange(() => {
+      app.data.inbox = app.data.inbox.filter(row => row.id !== id);
+      app.data._meta.deleted.inbox = app.data._meta.deleted.inbox || {};
+      app.data._meta.deleted.inbox[id] = Date.now();
     });
   }
   const markSent = id => updateMessage(id, { draft: false, sent: true, sentAt: app.nowIso() });
@@ -761,7 +941,12 @@
       if (addMessage({ draft: action === 'inbox-save-draft' })) app.render();
       return true;
     }
+    if (action === 'inbox-new-lead') {
+      app.openForm('lead', null, { name: target.dataset.name.startsWith('+') ? '' : target.dataset.name, phone: target.dataset.phone, source: 'WhatsApp' });
+      return true;
+    }
     if (action === 'inbox-composer-send') {
+      if (officialEnabled) { void sendOfficial(target); return true; }
       const entry = addMessage({ draft: true });
       if (entry) {
         app.render();
@@ -772,6 +957,11 @@
     if (action === 'inbox-open-whatsapp') {
       // WhatsApp no avisa a la app de si el mensaje salió: queda pendiente de confirmar.
       const openedAt = app.nowIso();
+      if (activeThread.startsWith('phone:')) {
+        const input = document.getElementById('inbox-text');
+        target.href = app.whatsappUrl('+' + activeThread.slice(6), input?.value.trim() || '');
+        return true;
+      }
       const saved = target.dataset.id
         ? app.data.inbox.find(row => row.id === target.dataset.id && row.draft)
         : addMessage({ draft: true, openedAt });
@@ -792,11 +982,7 @@
     if (action === 'inbox-discard') {
       const id = target.dataset.id;
       if (!confirm('¿Descartar este borrador?')) return true;
-      if (app.commitChange(() => {
-        app.data.inbox = app.data.inbox.filter(row => row.id !== id);
-        app.data._meta.deleted.inbox = app.data._meta.deleted.inbox || {};
-        app.data._meta.deleted.inbox[id] = Date.now();
-      })) app.render();
+      if (removeMessage(id)) app.render();
       return true;
     }
     if (action === 'inbox-whatsapp-pair') {
@@ -823,6 +1009,8 @@
       return true;
     }
     if (action === 'inbox-whatsapp-send') {
+      const draft = officialEnabled && app.data.inbox.find(row => row.id === target.dataset.id && row.draft);
+      if (draft) { void sendOfficial(target, draft); return true; }
       void sendWhatsApp(target);
       return true;
     }

@@ -956,6 +956,8 @@ html[data-theme="light"] .quote-source-links a { color: var(--text); }
 .inbox-message p{margin:0 0 3px;font-size:15px}.inbox-message small{color:var(--muted);font-size:12px}
 .view-root .inbox-message.is-sent,.view-root .inbox-message.is-draft{align-self:flex-end;background:rgb(var(--brand-rgb)/.16)}
 .view-root .inbox-message.is-draft{border-style:dashed;border-color:var(--sun);background:none}
+.view-root .inbox-message.is-failed{border-color:var(--hot)}.inbox-message.is-failed small{color:var(--hot)}
+.inbox-composer-actions .hint{flex:1 1 100%;margin:0}
 .inbox-bubble-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.inbox-send-status:not(:empty){margin-top:6px;font-size:13px}
 .inbox-composer{display:grid;gap:8px}
 .inbox-replies{display:flex;gap:6px;overflow-x:auto}.inbox-replies .btn{flex:none}
