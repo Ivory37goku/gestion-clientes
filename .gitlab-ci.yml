@@ -1,0 +1,122 @@
+# Pipeline de GitLab para Gestión Clientes.
+# Tests (quality.yml) + instaladores de Linux y Windows + APK de Android.
+# Cada subida a una rama lanza el pipeline y consume minutos de CI.
+stages: [test, build, release]
+
+default:
+  interruptible: true
+
+variables:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+# Tests y comprobaciones de calidad (como quality.yml).
+calidad:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.56.1-noble
+  variables:
+    TZ: Europe/Madrid
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y --no-install-recommends poppler-utils >/dev/null
+  script:
+    - npm ci
+    - npm run check:cloud-sync
+    - npm test
+    - npm run test:browser
+
+# Instaladores de Linux: AppImage, DEB y RPM (como el job linux de publish-release.yml).
+linux:
+  stage: build
+  image: node:22-bookworm
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y --no-install-recommends rpm >/dev/null
+  script:
+    - npm ci
+    - npm run dist:linux -- --publish never
+    - version=$(node -p "require('./package.json').version")
+    - bash scripts/package-linux-deb.sh "$version" "desktop-dist/gestion-clientes-$version-linux-x64.AppImage" "desktop-dist/gestion-clientes-$version-linux-amd64.deb"
+    - bash scripts/package-linux-rpm.sh "$version" "desktop-dist/gestion-clientes-$version-linux-amd64.deb" "desktop-dist/gestion-clientes-$version-linux-x86_64.rpm"
+  artifacts:
+    paths:
+      - desktop-dist/*.AppImage
+      - desktop-dist/*.deb
+      - desktop-dist/*.rpm
+    expire_in: 1 week
+
+# Instalador de Windows, con prueba de instalación, arranque y desinstalación
+# (como el job windows de publish-release.yml). Runner alojado en beta.
+windows:
+  stage: build
+  tags: [saas-windows-medium-amd64]
+  timeout: 40m
+  variables:
+    NODE_VERSION: "22.20.0"
+    NODE_SHA256: "bb819d6eb8f5bfda294bbc83a7e4ec6539da67c4233d54b0d655b9248b15e29d"
+  script:
+    - $ErrorActionPreference = "Stop"
+    - $ProgressPreference = "SilentlyContinue"
+    - $node = "node-v$env:NODE_VERSION-win-x64"
+    - Invoke-WebRequest -UseBasicParsing "https://nodejs.org/dist/v$env:NODE_VERSION/$node.zip" -OutFile "$env:TEMP\node.zip"
+    - if ((Get-FileHash "$env:TEMP\node.zip" -Algorithm SHA256).Hash -ne $env:NODE_SHA256) { throw "La descarga de Node no coincide" }
+    - Expand-Archive "$env:TEMP\node.zip" -DestinationPath "$env:TEMP\node" -Force
+    - $env:PATH = "$env:TEMP\node\$node;$env:PATH"
+    - npm ci
+    - npm run dist:win:setup
+    - |
+      $installer = @(Get-ChildItem desktop-dist -File -Filter "*.exe")
+      if ($installer.Count -ne 1) { throw "Se esperaba un instalador NSIS" }
+      $installPath = Join-Path $env:TEMP "gestion-clientes-smoke"
+      $install = Start-Process -FilePath $installer[0].FullName -ArgumentList "/S /D=$installPath" -Wait -PassThru
+      if ($install.ExitCode -ne 0) { throw "El instalador devolvio $($install.ExitCode)" }
+      $appPath = Join-Path $installPath ("Gesti" + [char]0xF3 + "n Clientes.exe")
+      if (!(Test-Path $appPath -PathType Leaf)) { throw "No se encontro la app instalada" }
+      $app = Start-Process -FilePath $appPath -PassThru
+      try {
+        $deadline = (Get-Date).AddSeconds(45)
+        do {
+          Start-Sleep -Seconds 1
+          $app.Refresh()
+          if ($app.HasExited) { throw "La app se cerro antes de mostrar la ventana" }
+          if ($app.MainWindowTitle -like "*Gesti*n Clientes*") { break }
+        } while ((Get-Date) -lt $deadline)
+        if ($app.MainWindowTitle -notlike "*Gesti*n Clientes*") { throw "No se abrio la ventana" }
+      } finally {
+        if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+      }
+      $uninstaller = @(Get-ChildItem $installPath -File -Filter "Uninstall*.exe")
+      if ($uninstaller.Count -ne 1) { throw "No se encontro el desinstalador" }
+      $uninstall = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList "/S" -Wait -PassThru
+      if ($uninstall.ExitCode -ne 0 -or (Test-Path $appPath)) { throw "No se completo la desinstalacion" }
+  artifacts:
+    paths:
+      - desktop-dist/*.exe
+    expire_in: 1 week
+
+# APK de Android. Firma de depuración (assembleDebug), no la de producción.
+# Para el APK firmado hacen falta las variables ANDROID_KEYSTORE_BASE64 y
+# ANDROID_KEYSTORE_PASSWORD en Ajustes > CI/CD > Variables (enmascaradas).
+android:
+  stage: build
+  image: ghcr.io/cirruslabs/android-sdk:36
+  script:
+    # gradlew no tiene permiso de ejecución en el repositorio.
+    - cd android-app && bash ./gradlew --no-daemon assembleDebug
+  artifacts:
+    paths:
+      - android-app/app/build/outputs/apk/debug/*.apk
+    expire_in: 1 week
+
+# Crea la Release en GitLab al subir una etiqueta vX.Y.Z.
+# De momento solo registra la versión; adjuntar los binarios como assets
+# es un paso posterior (subida al Package Registry).
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  script:
+    - echo "Publicando $CI_COMMIT_TAG"
+  release:
+    tag_name: $CI_COMMIT_TAG
+    description: "Gestión Clientes $CI_COMMIT_TAG"
