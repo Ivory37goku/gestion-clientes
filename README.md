@@ -1,208 +1,139 @@
-# Gestión Clientes · 1.0.76
+# Gestión Clientes
 
-<!-- inicio estable -->
-**[Última versión estable · v1.0.74](https://github.com/Ivory37goku/gestion-clientes/releases/latest)**
+**CRM de trabajo para instaladores fotovoltaicos.** Gestiona leads, clientes, obras, presupuestos, facturas, tareas y conversaciones desde una misma ficha, en web, Android, Windows y Linux.
 
-[APK](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.74/gestion-clientes-1.0.74-android.apk) · [EXE](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.74/gestion-clientes-1.0.74-windows.exe) · [DEB](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.74/gestion-clientes-1.0.74-linux-amd64.deb) · [RPM](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.74/gestion-clientes-1.0.74-linux-x86_64.rpm) · [AppImage](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.74/gestion-clientes-1.0.74-linux-x64.AppImage)
-<!-- fin estable -->
+[![Versión estable](https://img.shields.io/badge/versi%C3%B3n-v1.0.76-7abf35)](https://github.com/Ivory37goku/gestion-clientes/releases/tag/v1.0.76)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
 
+## Descargas
 
-[Abrir la aplicación](https://ivory37goku.github.io/gestion-clientes/) · [Descargas en Creaciones](https://creaciones.widelemon6.chatgpt.site/?app=gestion-clientes) · [Historial de versiones](https://github.com/Ivory37goku/gestion-clientes/releases)
+La versión estable actual es **v1.0.76**. Los instaladores se descargan directamente desde GitHub Releases.
 
-Desde el primer contacto hasta la factura, el equipo puede seguir cada instalación en una misma ficha. El panel reúne los clientes, las tareas y los cobros pendientes. Para instalaciones solares incluye presupuestos fotovoltaicos y opciones fiscales de Canarias.
-
-![Panel de resumen en escritorio con una empresa ficticia](capturas/gestion.jpg)
-
-## Primer recorrido
-
-1. En **Ajustes**, configura la identidad de la empresa y la información fiscal.
-2. Registra el cliente y prepara un presupuesto con sus partidas. Revisa la vista de cliente antes de compartir el PDF.
-3. Consulta las obras, el equipo y los pagos desde el panel. En el móvil, abre el menú superior para cambiar de sección.
-
-<img src="capturas/gestion-movil.jpg" width="300" alt="Resumen de la empresa de ejemplo en el móvil">
-
-Gestión Clientes y Control Laboral comparten el acceso. Cada aplicación sincroniza sus registros en su propia tabla privada en Cloudflare D1.
-
-## Novedades de la versión 1.0.76
-
-- La Bandeja es ahora un chat: conversaciones con aviso «Por responder», respuestas rápidas con el nombre del cliente y mensajes que se recuerdan como enviados.
-- En Clientes hay botones para llamar y escribir sin abrir la ficha.
-- En el móvil hay una barra inferior, letra y botones más grandes, y Leads, Obras y Tareas se abren en lista.
-- Los botones de la Agenda ya no se salen de la pantalla.
-
-## Descarga e instalación
-
-| Plataforma | Cómo instalar |
+| Plataforma | Descarga |
 | --- | --- |
-| Web / PWA | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) e instalarla desde el navegador. |
-| Android | [Descargar APK](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.74/gestion-clientes-1.0.74-android.apk) |
-| Windows x64 | [Descargar instalador](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.74/gestion-clientes-1.0.74-windows.exe) |
-| Linux x86-64 | [DEB · Ubuntu, Debian y Mint](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.74/gestion-clientes-1.0.74-linux-amd64.deb) · [RPM · Fedora](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.74/gestion-clientes-1.0.74-linux-x86_64.rpm) · [AppImage · portátil](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.74/gestion-clientes-1.0.74-linux-x64.AppImage) |
-| iPhone / iPad | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) en Safari y pulsar **Compartir → Añadir a pantalla de inicio**. |
+| Android | [APK v1.0.76](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.76/gestion-clientes-1.0.76-android.apk) |
+| Windows x64 | [Instalador EXE v1.0.76](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.76/gestion-clientes-1.0.76-windows.exe) |
+| Ubuntu, Debian y Mint | [Paquete DEB v1.0.76](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.76/gestion-clientes-1.0.76-linux-amd64.deb) |
+| Fedora y distribuciones RPM | [Paquete RPM v1.0.76](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.76/gestion-clientes-1.0.76-linux-x86_64.rpm) |
+| Linux portátil | [AppImage v1.0.76](https://github.com/Ivory37goku/gestion-clientes/releases/download/v1.0.76/gestion-clientes-1.0.76-linux-x64.AppImage) |
+| Navegador / PWA | [Abrir Gestión Clientes](https://ivory37goku.github.io/gestion-clientes/) |
 
-Para ejecutar el AppImage, dale permiso de ejecución. Si tu distribución no tiene FUSE, puedes usar `--appimage-extract-and-run`.
+[Ver release y notas de v1.0.76](https://github.com/Ivory37goku/gestion-clientes/releases/tag/v1.0.76) · [Descargas en Creaciones](https://creaciones.widelemon6.chatgpt.site/?app=gestion-clientes)
 
-Consulta las [notas de publicación](https://github.com/Ivory37goku/gestion-clientes/releases) para ver el historial de versiones.
+En Linux, concede permiso de ejecución al AppImage. Si tu sistema no tiene FUSE, puedes probar `--appimage-extract-and-run`. En iPhone o iPad, abre la PWA en Safari y elige **Compartir → Añadir a pantalla de inicio**.
 
-## WhatsApp desde la Bandeja
+## Para qué sirve
 
-En Windows y Linux, abre **Bandeja → Importar un chat y conexión de WhatsApp → Conectar WhatsApp**. La primera vez, escanea el QR desde **WhatsApp → Dispositivos vinculados → Vincular un dispositivo**. Si ya vinculaste el EXE, pulsa **Conectar WhatsApp** para recuperar la sesión guardada cuando arranques la app.
+La app organiza el trabajo de una instalación desde el primer contacto hasta el cobro:
 
-1. En **Bandeja**, pulsa **Nueva conversación** y elige un lead o cliente con teléfono. También puedes pulsar **Escribir** en la lista de clientes.
-2. Escribe el mensaje o usa una respuesta rápida.
-3. Con el ordenador conectado, pulsa **Enviar** y confirma el destinatario. Sin conexión, **Enviar por WhatsApp** abre WhatsApp con el texto preparado; al volver, pulsa **Sí, enviado** para guardarlo como enviado.
-4. Los mensajes del cliente no llegan solos: guárdalos con **Anotar como recibido**.
+- **CRM:** embudo de leads, seguimiento, próximas acciones e historial de contacto.
+- **Clientes y obras:** fichas vinculadas, ubicaciones, responsables, tareas, visitas, incidencias, mantenimiento y actas de entrega.
+- **Presupuestos solares:** catálogo de partidas, materiales, mano de obra, desplazamientos, costes, margen, IGIC y salida imprimible o PDF.
+- **Fotovoltaica:** estudio de producción por obra con PVGIS, lista interna de materiales y exportación CSV.
+- **Facturación:** vencimientos, cobros parciales, pagos pendientes y gastos asociados a las obras.
+- **Agenda y operaciones:** calendario, tareas, checklists y acciones de contacto desde las fichas.
+- **Marca propia:** logo, colores, documentos imprimibles y propuestas compartidas con el cliente.
+- **Trabajo local:** los datos se guardan en el dispositivo y la app puede utilizarse sin conexión. Hay copia JSON y exportaciones CSV.
 
-![Estado de WhatsApp conectado en la Bandeja de escritorio](screenshots/whatsapp-escritorio.png)
+El IGIC general de Canarias se ofrece como valor inicial y puede ajustarse por operación. Los informes son de apoyo y no sustituyen a una contabilidad; consulta el alcance descrito en la aplicación antes de usar sus cifras para declaraciones.
 
-### Android, iPhone y web
+![Panel de resumen de Gestión Clientes](capturas/gestion.jpg)
 
-Estas versiones usan la sesión de Baileys del ordenador. Mantén Gestión Clientes abierto en ese equipo y configura un proxy HTTPS que reenvíe las peticiones a `127.0.0.1:47125`. Arranca Gestión Clientes con la variable `GC_WHATSAPP_RELAY_TOKEN` definida con una clave aleatoria de 32 a 128 caracteres, formada por letras, números, guiones y guiones bajos. Puedes generar una con `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`.
+## Flujo diario recomendado
 
-En el móvil o navegador, abre **Bandeja → Conector del ordenador**, introduce la dirección HTTPS y la misma clave y pulsa **Guardar conector**. La dirección debe ser la raíz del host HTTPS, por ejemplo `https://whatsapp.example.com`. Pulsa **Conectar WhatsApp** si la sesión está detenida. El navegador conserva la configuración durante la sesión de esa pestaña. La app del ordenador guarda localmente las credenciales de WhatsApp.
+1. Registra el contacto como **lead** y anota la consulta y el siguiente paso.
+2. Al ganar el lead, conviértelo en cliente y crea su primera obra vinculada. Revisa teléfono, municipio y dirección.
+3. Prepara el presupuesto desde la obra, revisa las partidas y comparte la propuesta con el cliente.
+4. Organiza las tareas y visitas desde la agenda; registra documentos, facturas y cobros en sus secciones.
+5. Haz una copia JSON periódica desde **Ajustes → Datos y nube**.
 
-Si todavía no has vinculado el ordenador y tienes WhatsApp en el mismo teléfono, usa **Vincular con número → Obtener código** en la Bandeja. Introduce tu número con el prefijo del país. Cambia a WhatsApp, abre **Dispositivos vinculados → Vincular un dispositivo → Vincular con número de teléfono** e introduce el código de ocho caracteres. Si el EXE ya muestra **WhatsApp conectado**, el móvil puede usar esa sesión mediante el conector.
+### Importar una conversación de WhatsApp Business
 
-![Vinculación por número en la Bandeja móvil](screenshots/whatsapp-movil.png)
+La Bandeja permite preparar un lead desde texto pegado o desde la exportación de un chat:
 
-Las capturas de WhatsApp usan una conexión simulada.
+1. En WhatsApp Business, abre la conversación y elige **⋮ → Más → Exportar chat → Sin archivos multimedia**.
+2. Comparte el archivo de texto con Gestión Clientes si aparece en la lista. Si no aparece, guarda el `.txt` en el dispositivo.
+3. En Gestión Clientes abre **Bandeja**, selecciona el archivo exportado (o pega el texto) y pulsa **Preparar lead**.
+4. Comprueba los datos detectados y elige la ficha existente adecuada cuando quieras añadir la conversación a un lead, cliente u obra ya creados. La app muestra opciones para evitar duplicados cuando no puede asociar el texto con seguridad.
+5. Guarda el borrador y completa manualmente los campos que falten.
 
-En Android y web, **Obtener código** aparece tras guardar el conector del ordenador, que genera el código mediante la sesión de escritorio. Para abrir un borrador directamente en WhatsApp, usa **Abrir en WhatsApp** desde la conversación.
+La aplicación solo puede completar el teléfono si el número aparece en el texto compartido o exportado. Revisa siempre nombre, número y contexto antes de guardar. La importación no equivale a una conexión oficial de WhatsApp Business ni envía mensajes por sí sola.
 
-## Vista general
+En Windows y Linux, la Bandeja también ofrece conexión de WhatsApp mediante una sesión vinculada. Desde Android y navegador se puede configurar el conector HTTPS del ordenador. Los mensajes preparados se revisan y confirman antes de enviarse.
 
-### Identidad de empresa
+## Sincronización y copias
 
-Personaliza el nombre visible, la línea descriptiva, los colores, las iniciales y la forma del icono. Puedes subir el logo de tu empresa, revisar una vista previa y descargar un icono PNG de 512 × 512 px. La identidad se guarda en el dispositivo, se incluye en la copia JSON y se sincroniza con tu cuenta privada.
+El uso local y las copias JSON no requieren iniciar sesión. Para sincronizar entre Gestión Clientes y Control Laboral, inicia sesión desde **Ajustes → Datos y nube** con tu cuenta verificada. Cada aplicación mantiene sus registros en una tabla propia de Cloudflare D1; la sincronización privada incluye adjuntos. Si hay cambios concurrentes, la app conserva las versiones para que puedas resolverlos.
 
-![Ajustes de marca, paletas e icono personalizado](screenshots/brand-settings.jpg)
+Las propuestas compartidas usan enlaces con token, caducidad y revocación cuando el servicio de Cloudflare está desplegado. No publiques tokens, claves, archivos de clientes ni secretos en el repositorio.
 
-### Presupuestos para tus clientes
+La guía de despliegue, migraciones y secretos está en [cloudflare/README.md](cloudflare/README.md). Las variables de desarrollo se enumeran en [.env.example](.env.example); sus valores son marcadores ficticios.
 
-Los nuevos enlaces de propuesta llevan un token aleatorio, caducan a los 90 días y se pueden revocar desde la ficha del presupuesto. La página abre sin cuenta y solo muestra las condiciones para el cliente; las notas internas y los costes quedan fuera. Para habilitar los enlaces hace falta aplicar el SQL y desplegar la Edge Function `quote-share` de la sección de sincronización.
+## Novedades de v1.0.76
 
-Los enlaces antiguos con `#p=` llevan los datos dentro de la URL y no se pueden revocar. Si ya compartiste uno, deja de distribuirlo y crea un enlace nuevo cuando la función esté desplegada.
+- La sincronización en segundo plano está centralizada para los instaladores y se verificó en los paquetes publicados.
+- El APK estable mantiene la firma Android de la línea publicada para permitir actualizar instalaciones existentes.
+- La Bandeja puede importar chats de WhatsApp Business desde texto o archivo `.txt`, detectar datos presentes y añadir la conversación a una ficha existente tras elegirla.
 
-![Propuesta fotovoltaica de ejemplo con la identidad de empresa](screenshots/brand-proposal.jpg)
+Consulta las [notas completas de la release](https://github.com/Ivory37goku/gestion-clientes/releases/tag/v1.0.76) para detalles de publicación.
 
-Las capturas usan datos ficticios para enseñar la interfaz.
+## Desarrollo
 
-## Funcionalidades
+### Requisitos
 
-### CRM y clientes
+- Node.js compatible con las dependencias del proyecto (usa `npm ci` para instalar las versiones bloqueadas).
+- Java 17 y Android SDK para compilar Android.
+- Chromium y `pdftotext` de Poppler para las pruebas de navegador.
 
-- Embudo de leads con seguimiento, responsables, valor estimado e historial de llamadas, visitas, correos, WhatsApp y notas.
-- Conversión guiada de lead a cliente y, si procede, creación de su primera obra vinculada.
-- Fichas relacionadas de clientes, obras, presupuestos, facturas, documentos y tareas. Los cambios de contacto se propagan entre lead y cliente; las ubicaciones heredadas actualizan las obras y citas vinculadas, y los nombres generados se ajustan sin pisar títulos personalizados ni presupuestos aceptados.
-- Al asociar una tarea, cita, documento o presupuesto a una obra, la app mantiene también el cliente correcto. Los cambios se guardan en el dispositivo y entran en la sincronización privada existente.
-- Búsqueda global, filtros por isla y vistas de lista y tablero Kanban con movimiento de tarjetas.
+### Instalar y ejecutar
 
-### Obras y equipo
-
-- Obras con estado, fechas, avance, responsable, presupuesto y ubicación.
-- Dirección, isla y coordenadas heredadas entre el lead, el cliente y la obra para reducir la entrada repetida de datos. Si cambia la dirección o la isla, se descartan coordenadas antiguas no sustituidas para que el mapa y PVGIS localicen el sitio actualizado.
-- Tareas, visitas, agenda, incidencias, mantenimiento y checklists conectados al trabajo.
-- Acceso a la dirección y acciones rápidas para contactar al cliente.
-
-### Instalaciones fotovoltaicas
-
-- Estudio de producción solar por obra mediante PVGIS 5.3, con producción mensual y anual y rendimiento específico.
-- Resultado solar incluido en el presupuesto y en la propuesta compartida cuando la obra tiene un estudio guardado.
-- Catálogo de partidas fotovoltaicas con material, inversores, baterías, estructura, mano de obra, desplazamientos y legalización. Las cantidades y precios se pueden ajustar o guardar como tarifa propia.
-- Lista interna de materiales por presupuesto y obra, agrupada por artículo, con cantidades, referencias y costes de compra disponibles; se descarga en CSV para preparar el material o hacer el pedido y no se muestra al cliente.
-- Desglose de presupuesto con horas, trayectos, materiales, base imponible, IGIC y total. Se puede imprimir o guardar como PDF.
-- Importación de la tarifa o factura de compra de Coelca en **Ajustes → Costes Coelca**. Los costes se guardan sin IGIC (la app puede descontarlo al importar), se reutilizan en partidas de presupuestos y permanecen separados del precio de venta.
-- Cálculo visible por partida de venta, coste directo y beneficio bruto, además del resumen de margen del presupuesto. En Ajustes → Empresa puedes definir el coste horario real del oficial y ayudante; mientras esté vacío se usa la referencia CYPE indicada en pantalla. Los importes aceptan decimales; la app avisa si falta un coste y nunca incluye los costes internos en propuestas ni PDF para clientes.
-- La tarifa profesional de Coelca depende de cada cuenta y no se inventa: importa el CSV de compra o usa la plantilla para cargarla una sola vez. Los precios públicos o referencias de mercado no sustituyen tu coste real negociado.
-
-### Administración y marca
-
-- Facturas, vencimientos, pagos parciales, cobros pendientes y gastos asociados a las obras.
-- Informes separan base facturada, IGIC y total cobrado. La diferencia entre facturas y gastos se marca como orientativa, ya que el IGIC de gastos no se separa automáticamente.
-- Exportación CSV secuencial para móvil, copias de seguridad JSON, restauración con validación y copia previa, y uso local sin conexión.
-- Si dos dispositivos cambian el mismo registro, conserva las dos versiones y permite elegir cuál sincronizar.
-- Modos oscuro y claro y personalización de la marca para la app, los documentos imprimibles y las propuestas de cliente.
-- IGIC general de Canarias como tipo inicial; el porcentaje se puede modificar para cada operación.
-
-## Sincronización privada
-
-En **Ajustes → Datos y nube**, solicita un código de verificación, abre el correo y escribe el código junto con una contraseña nueva. Después podrás iniciar sesión con la misma cuenta en Gestión Clientes y Control Laboral. El almacenamiento local y las copias JSON también funcionan sin iniciar sesión.
-
-El Worker comprueba la sesión y guarda los registros de Gestión Clientes en `gestion_clientes`. Los adjuntos privados se guardan en la misma base D1. Los enlaces de presupuesto se consultan con su token y el propietario puede revocarlos.
-
-El despliegue y la comprobación de la migración están documentados en [Cloudflare](cloudflare/README.md).
-
-### Alcance de cifras y ubicación
-
-Los informes no sustituyen a una contabilidad: los gastos no guardan por separado su IGIC. Los precios de compra y la tarifa Coelca deben venir del CSV/factura de la empresa. PVGIS usa la dirección mediante los geocodificadores disponibles; si la búsqueda no devuelve un punto, la app ya no inventa el centro de la isla. Las coincidencias aproximadas quedan marcadas en el presupuesto y deben revisarse en GRAFCAN. El servicio PVGIS responde con JSON, pero no permite lectura directa desde el navegador por CORS; por eso la importación del resultado sigue siendo manual hasta contar con un intermediario desplegado.
-
-## Compilar desde el código
-
-### PWA
-
-Abre `index.html` con un servidor estático para desarrollo. El workflow de GitHub Pages publica la aplicación en [ivory37goku.github.io/gestion-clientes](https://ivory37goku.github.io/gestion-clientes/).
-
-### APK Android
-
-Con Java 17 y Android SDK disponibles, ejecuta desde `android-app`:
-
-```powershell
-.\gradlew.bat assembleDebug
-```
-
-Antes de compilar, Gradle sincroniza la versión web actual con los recursos de Android. El APK se genera en `android-app/app/build/outputs/apk/debug/app-debug.apk`.
-
-### Windows
-
-Con Node.js instalado, ejecuta desde la raíz:
-
-```powershell
+```sh
 npm ci
-npm run dist:win
+npm start
 ```
 
-El instalador NSIS se crea en `desktop-dist`. El workflow de Windows publica el instalador como artefacto de cada compilación de `main`.
+Para ejecutar la app de escritorio sin sincronización, usa `npm run start:local`.
 
-Las pruebas de regresión locales se ejecutan con `npm test`. `npm audit` comprueba también las dependencias de compilación; la dependencia vulnerable de `minimatch` se fija en una versión corregida mediante overrides limitados a Electron Builder.
+### Comprobaciones
 
-## Estructura del proyecto
+```sh
+npm test
+npm run test:browser
+npm run check:cloud-sync
+```
+
+La prueba de navegador requiere Chromium y `pdftotext`. Puedes indicar otro Chromium con `TEST_CHROMIUM_PATH`.
+
+### Crear paquetes
+
+```sh
+npm run dist:win
+npm run dist:linux
+```
+
+El paquete de Windows es NSIS x64; el objetivo Linux local configura AppImage. Los flujos de GitHub Actions publican los artefactos de release para Android y las plataformas soportadas. La firma de APK requiere los secretos del repositorio y un keystore privado persistente; no guardes esos datos en Git.
+
+## Estructura
 
 | Ruta | Contenido |
 | --- | --- |
-| `index.html`, `app.js`, `styles.css` | Aplicación web y PWA |
-| `core.js` | Validación de copias, fechas, importación fiscal y sincronización |
-| `cliente.html` | Página pública de las propuestas compartidas |
-| `cloud-config.js` | URLs públicas del Worker de Cloudflare |
-| `android-app/` | Contenedor Android y proceso de sincronización de recursos web |
-| `desktop/` | Aplicación Windows con Electron |
-| `cloudflare/` | Worker de acceso, sincronización, adjuntos y enlaces de presupuestos |
-| `downloads/` | APK Android de descarga directa |
-| `screenshots/` | Capturas reales de la interfaz incluidas en este README |
-| `.github/workflows/` | Publicación de Pages y compilaciones Android y Windows |
+| `index.html`, `app.js`, `styles.css` | Aplicación web/PWA y arranque compartido |
+| `modules/` | Funcionalidades por área: CRM, presupuestos, agenda, Bandeja, nube y más |
+| `core.js`, `delivery.js` | Lógica compartida, validación y documentos de entrega |
+| `cliente.html` | Vista pública de propuestas compartidas |
+| `android-app/` | Aplicación Android y recursos web empaquetados |
+| `desktop/` | Contenedor Electron y conector de WhatsApp |
+| `cloudflare/` | Worker, migraciones y servicios de sincronización |
+| `.github/workflows/` | Publicación, empaquetado y calidad |
+| `browser-tests/`, `test/` | Pruebas automatizadas |
+| `capturas/`, `screenshots/` | Imágenes de ejemplo e interfaz |
 
-## Tecnologías
+Los módulos en `modules/` son la fuente funcional compartida por web, escritorio y Android. Si añades un recurso que debe funcionar sin conexión, actualiza el service worker (`sw.js`) y los empaquetados que correspondan.
 
-PWA con HTML, CSS y JavaScript, almacenamiento local, service worker y sincronización opcional mediante Cloudflare D1. Android se empaqueta con WebView y la aplicación de escritorio con Electron.
+## Privacidad
 
-### Dónde editar cada parte
+Los datos de trabajo se guardan localmente y pueden sincronizarse con el servicio privado configurado. Protege el dispositivo, conserva copias en un lugar seguro y limita el acceso a la cuenta. Las capturas y ejemplos incluidos en el repositorio deben usar datos ficticios.
 
-Los archivos de `modules/` son la fuente que usan la web, Windows, Linux y Android. Android los copia a sus recursos al compilar. Cambia el archivo original en `modules/` y Gradle se encarga de la copia.
+## Licencia
 
-| Archivo | Responsabilidad |
-| --- | --- |
-| `modules/presupuestos.js` | Editor, catálogo, materiales, márgenes y enlaces de propuestas. |
-| `modules/facturas.js` | Facturas, cobros, gastos e informes financieros. |
-| `modules/documentos-cliente.js` | Vista, impresión y PDF para clientes. |
-| `modules/agenda.js` | Mi día, tareas, visitas, calendario y recordatorios. |
-| `modules/clientes-obras.js` | Fichas relacionadas, conversión, edición compartida e historial. |
-| `modules/contactos.js` | Bandeja, cola de llamadas y mensajes. |
-| `modules/ubicaciones.js` | GPS, direcciones, mapas y estudio solar PVGIS. |
-| `modules/entregas.js` | Entrega de obra y actas de conformidad. |
-| `modules/documentos.js` | Fotos y PDF adjuntos, descarga y archivos de la copia. |
-| `modules/nube.js` | Autenticación, sincronización y conflictos. |
-| `modules/apariencia.js` | Identidad, logotipo y colores. |
-| `modules/asistente.js` | Asistente local y conexión con el equipo. |
-
-`app.js` reúne el arranque, la navegación, el estado compartido y los formularios comunes. Los módulos registran sus funciones y acciones al arrancar. Si se añade un módulo, regístralo en `index.html` y `sw.js` para incluirlo en el modo sin conexión. Los instaladores ya incluyen `modules/*.js`.
-
-Abre ramas cortas `fix/...`, `feat/...` o `refactor/...` desde `main`. Ejecuta `npm test` y `npm run test:browser` antes de integrar. Las pruebas de navegador requieren Chromium y `pdftotext` de Poppler. Puedes indicar un Chromium del sistema con `TEST_CHROMIUM_PATH`. Una etiqueta `vX.Y.Z` desde `main` publica los instaladores y actualiza las descargas de Creaciones.
+Distribuido bajo licencia [MIT](LICENSE).
