@@ -290,6 +290,7 @@
     saveDocumentForm
   } = window.GestionClientesModules["documentos"](shared);
   const {
+    startCloudSync,
     handleNubeAction,
     accountMismatch,
     canUseCloudData,
@@ -1789,9 +1790,7 @@
     }
   });
   $('#menu-toggle').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
-  window.addEventListener('online', () => { if (cloudUser) syncCloud(false); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && cloudUser) syncCloud(false); });
-  setInterval(() => { if (cloudUser && !document.hidden) syncCloud(false); }, 60000);
+  startCloudSync();
   window.__gestionClientesNativeSaveResult = (requestId, saved) => {
     const resolve = pendingNativeSaves.get(String(requestId));
     if (resolve) {

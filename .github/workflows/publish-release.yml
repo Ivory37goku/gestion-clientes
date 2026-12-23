@@ -33,6 +33,16 @@ jobs:
             echo "Se publicará v$version al completar las compilaciones."
           fi
 
+      - name: Verificar los flujos de navegador antes de compilar
+        if: steps.result.outputs.publish == 'true'
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          npm ci
+          npm test
+          npx playwright install --with-deps chromium
+          npm run test:browser
+
   android:
     needs: [check-release]
     if: needs.check-release.outputs.publish == 'true'
