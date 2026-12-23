@@ -20,9 +20,14 @@ async function openApp(t, options) {
     } catch (_) { response.writeHead(404).end(); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => server.close(resolve)));
   const browser = await chromium.launch({ executablePath: process.env.TEST_CHROMIUM_PATH });
-  t.after(() => browser.close());
+  // El navegador va primero: una conexión suya abierta impide que el servidor termine de cerrar.
+  t.after(async () => {
+    await browser.close();
+    const closed = new Promise(resolve => server.close(resolve));
+    server.closeAllConnections();
+    await closed;
+  });
   const page = await browser.newPage({ serviceWorkers: 'block', ...options });
   page.setDefaultTimeout(5000);
   return { page, url: 'http://127.0.0.1:' + server.address().port };

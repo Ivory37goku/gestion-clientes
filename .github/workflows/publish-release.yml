@@ -41,6 +41,7 @@ jobs:
           npm ci
           npm test
           npx playwright install --with-deps chromium
+          command -v pdftotext || sudo apt-get install -y poppler-utils
           npm run test:browser
 
   android:
