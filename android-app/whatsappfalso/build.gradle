@@ -1,0 +1,7 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.whatsapp.w4b'
+    compileSdk 37
+    buildToolsVersion "37.0.0"
+    defaultConfig { applicationId 'com.whatsapp.w4b'; minSdk 28; targetSdk 34; versionCode 1; versionName '1' }
+}
