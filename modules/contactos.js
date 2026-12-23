@@ -38,6 +38,21 @@
   };
   let whatsappPolling = false;
   let pendingWhatsAppImport = null;
+  let activeThread = '';
+  const composerTexts = new Map();
+  if (document.addEventListener) document.addEventListener('input', event => {
+    if (event.target.id === 'inbox-text') composerTexts.set(event.target.form.dataset.threadId, event.target.value);
+  });
+  // Solo cambia el tamaño del chat al escribir: si cambiara al pulsar un botón, se perdería el toque.
+  if (document.addEventListener) {
+    document.addEventListener('focusin', event => {
+      if (event.target.id === 'inbox-text') document.body.classList.add('is-typing');
+    });
+    document.addEventListener('focusout', event => {
+      if (!event.target.closest?.('.inbox-chat') || event.relatedTarget?.closest?.('.inbox-chat')) return;
+      document.body.classList.remove('is-typing');
+    });
+  }
 
   if (document.addEventListener) document.addEventListener('change', async event => {
     if (event.target.id !== 'whatsapp-import-file') return;
@@ -366,43 +381,147 @@
       app.btn('Obtener código', 'inbox-whatsapp-pair', 'btn-sm') + '<div><output aria-live="polite"></output></div></details>';
     const connection = app.card('Conexión de WhatsApp',
       '<div id="inbox-whatsapp"><p role="status">Comprobando conexión</p>' +
-      (!nativeWhatsApp && !relay ? '<p>Abre tus borradores en la app de WhatsApp con «Revisar en WhatsApp».</p>' : '') + config + pairing +
+      (!nativeWhatsApp && !relay ? '<p>Tus mensajes se abren en WhatsApp Business ya escritos. Allí solo tienes que pulsar enviar.</p>' : '') + config + pairing +
       '<img class="inbox-whatsapp-qr" hidden alt="QR para Dispositivos vinculados de WhatsApp" width="320" height="320">' +
       app.btn('Conectar WhatsApp', 'inbox-whatsapp-connect', 'btn-sm') + '</div>');
     setTimeout(() => void updateWhatsApp(), 0);
-    const heading = '<div class="page-head"><div><h1>Bandeja</h1><p class="page-sub">Guarda borradores y mensajes manuales. Se sincronizan al usar la misma cuenta en el PC y el móvil.</p></div><div class="head-actions">' + (app.cloudUser ? app.btn('Sincronizar ahora', 'cloud-sync', 'btn-sm') : '') + app.assistantButton('inbox', '', 'Redactar con IA local') + '</div></div>';
+    const heading = '<div class="page-head"><div><h1>Bandeja</h1><p class="page-sub">Escribe a tus clientes y guarda la conversación en su ficha.</p></div><div class="head-actions">' + (app.cloudUser ? app.btn('Sincronizar ahora', 'cloud-sync', 'btn-sm') : '') + app.assistantButton('inbox', '', 'Redactar con IA local') + '</div></div>';
     let threads;
     try { threads = readInbox(); }
     catch (_) { return heading + app.card('Bandeja no disponible', '<p>Revisa el almacenamiento de este dispositivo.</p>'); }
+    threads.sort((a, b) => threadStamp(b).localeCompare(threadStamp(a)));
+    let current = threads.find(thread => thread.id === activeThread);
+    if (!current && activeThread) {
+      const [type, ...parts] = activeThread.split(':');
+      const candidate = { id: activeThread, type, contactId: parts.join(':'), messages: [] };
+      if (threadContact(candidate)) current = candidate;
+      else activeThread = '';
+    }
     const contacts = [['lead', app.data.leads], ['client', app.data.clients]].flatMap(([type, rows]) => rows.map(row =>
       '<option value="' + app.esc(type + ':' + row.id) + '">' + (type === 'lead' ? 'Lead · ' : 'Cliente · ') + app.esc(row.name || row.company || '') + '</option>')).join('');
-    const create = '<form id="inbox-create"><div class="field"><label for="inbox-contact">Vincular ficha</label><select id="inbox-contact" name="contact" required><option value="">Selecciona lead o cliente</option>' + contacts + '</select></div><button class="btn btn-primary" type="submit">Crear conversación</button></form>';
-    const rows = threads.map(thread => {
-      const lead = thread.type === 'lead' ? app.data.leads.find(row => row.id === thread.contactId) : null;
-      const clientId = thread.type === 'client' ? thread.contactId : lead && lead.clientId;
-      const client = app.data.clients.find(row => row.id === clientId);
-      const contact = client || lead;
-      const messages = thread.messages.map(message => {
-        const url = message.draft && contact && app.whatsappUrl(contact.phone, message.text);
-        const status = whatsappSends.get(message.id);
-        const send = url && (nativeWhatsApp || relay) ? app.btn('Enviar por WhatsApp', 'inbox-whatsapp-send', 'btn-sm',
-          ' data-id="' + app.esc(message.id) + '"' + (status === 'pending' ? ' disabled' : '')) +
-          '<div role="status" data-whatsapp-send-status>' + app.esc(whatsappSendLabels[status] || '') + '</div>' : '';
-        return '<div class="inbox-message"><strong>' + (message.draft ? 'Borrador' : 'Mensaje recibido · registro manual') + '</strong><p>' + app.esc(message.text) + '</p>' +
-          (url ? '<a class="btn btn-sm" href="' + app.esc(url) + '" target="_blank" rel="noopener">Revisar en WhatsApp</a>' : '') + send + '</div>';
-      }).join('');
-      const link = contact ? app.btn('Abrir ficha', 'detail', 'btn-sm', ' data-type="' + (client ? 'client' : 'lead') + '" data-id="' + app.esc(contact.id) + '"') : '<span class="muted">Ficha no disponible</span>';
-      const form = '<form class="inbox-message-form" data-thread-id="' + app.esc(thread.id) + '"><div class="field"><label>Tipo<select name="direction"><option value="incoming">Mensaje recibido</option><option value="draft">Borrador de respuesta</option></select></label></div><div class="field"><label>Texto<textarea name="text" required maxlength="4000" rows="3"></textarea></label></div><button type="submit" class="btn btn-sm">Guardar en bandeja</button></form>';
-      return app.card(contact && (contact.name || contact.company) || 'Conversación', '<div class="inbox-history">' + messages + '</div>' + form, 'WhatsApp', link);
+    const create = '<details class="inbox-new"' + (threads.length ? '' : ' open') + '><summary>＋ Nueva conversación</summary><form id="inbox-create"><div class="field"><label for="inbox-contact">¿A quién quieres escribir?</label><select id="inbox-contact" name="contact" required><option value="">Selecciona lead o cliente</option>' + contacts + '</select></div><button class="btn btn-primary" type="submit">Abrir chat</button></form></details>';
+    const list = threads.map(thread => {
+      const contact = threadContact(thread);
+      const last = thread.messages.at(-1);
+      const preview = !last ? 'Sin mensajes todavía' : (last.sent ? 'Tú: ' : last.draft ? 'Borrador: ' : '') + last.text;
+      const waiting = needsReply(thread);
+      return '<button type="button" class="inbox-row' + (current?.id === thread.id ? ' active' : '') + '" data-action="inbox-open-thread" data-thread-id="' + app.esc(thread.id) + '">' +
+        '<span class="inbox-avatar" aria-hidden="true">' + app.esc(initials(contactName(contact))) + '</span><span class="inbox-row-copy"><strong>' + app.esc(contactName(contact)) + '</strong><small>' + app.esc(preview) + '</small></span>' +
+        '<span class="inbox-row-end"><time>' + app.esc(messageTime(last)) + '</time>' + (waiting ? '<b class="inbox-waiting">Por responder</b>' : '') + '</span></button>';
     }).join('');
+    const listPane = '<section class="card inbox-list" aria-label="Conversaciones">' + create +
+      (list || '<p class="muted inbox-none">Aún no hay conversaciones.</p>') + '</section>';
     const capture = '<form id="whatsapp-import"><div class="field"><label for="whatsapp-import-text">Pega aquí el mensaje o el chat exportado</label><textarea id="whatsapp-import-text" name="text" rows="5" maxlength="4000" required placeholder="Pega el texto copiado de WhatsApp Business…"></textarea><label for="whatsapp-import-file">O abre un chat exportado (.txt)</label><input id="whatsapp-import-file" type="file" accept=".txt,text/plain,application/octet-stream"><span class="hint">La app prepara un borrador y detecta los datos que aparezcan en el texto. Revisa y completa el teléfono antes de guardarlo.</span></div><button class="btn btn-primary" type="submit">Preparar lead</button></form>';
-    const replies = '<div class="quick-actions">' + [
-      ['Solicitar datos', 'Para prepararte una propuesta, ¿me compartes tu nombre, ubicación de la instalación y un teléfono de contacto?'],
-      ['Concertar visita', 'Gracias por escribirnos. ¿Qué día y horario te vienen bien para una visita?'],
-      ['Agradecer contacto', 'Gracias por contactar con nosotros. He anotado tu consulta y te responderemos lo antes posible.']
-    ].map(([label, message]) => '<button class="btn btn-sm" type="button" data-action="whatsapp-reply" data-message="' + app.esc(message) + '">' + label + '</button>').join('') + '</div>';
-    return heading + connection + app.card('Crear lead desde WhatsApp Business', capture + '<p class="hint">En WhatsApp Business abre la conversación, pulsa ⋮ → Más → Exportar chat → Sin archivos multimedia y elige Gestión Clientes. Se importará el archivo de texto y se abrirá un borrador para revisar; el teléfono solo se rellenará si aparece escrito en el chat. Si Gestión Clientes no aparece en la lista, guarda la exportación .txt en el dispositivo y ábrela con el selector de archivos de aquí.</p>') + app.card('Respuestas rápidas', replies, 'Cópialas y pégalas en WhatsApp') + app.card('Nueva conversación manual', create) + rows;
+    const previousTools = document.querySelector('[data-inbox-tools]');
+    const toolsOpen = previousTools ? previousTools.open : !threads.length && !current;
+    const tools = '<details class="inbox-tools" data-inbox-tools' + (toolsOpen ? ' open' : '') + '><summary>Importar un chat y conexión de WhatsApp</summary><div class="stack">' +
+      app.card('Crear lead desde WhatsApp Business', capture + '<p class="hint">En WhatsApp Business abre la conversación, pulsa ⋮ → Más → Exportar chat → Sin archivos multimedia y elige Gestión Clientes. Se importará el archivo de texto y se abrirá un borrador para revisar; el teléfono solo se rellenará si aparece escrito en el chat. Si Gestión Clientes no aparece en la lista, guarda la exportación .txt en el dispositivo y ábrela con el selector de archivos de aquí.</p>') +
+      connection + '</div></details>';
+    const hadFocus = document.activeElement?.id === 'inbox-text';
+    setTimeout(() => {
+      const history = document.querySelector('.inbox-history');
+      if (history) history.scrollTop = history.scrollHeight;
+      // Se asigna como valor (no en el HTML) para que cuente como texto sin guardar.
+      const input = document.getElementById('inbox-text');
+      if (input) input.value = composerTexts.get(input.form.dataset.threadId) || '';
+      if (hadFocus && input) input.focus();
+      else document.body.classList.remove('is-typing');
+    }, 0);
+    return '<div class="inbox-view' + (current ? ' has-chat' : '') + '">' + heading + '<div class="inbox-layout">' + listPane + renderChat(current) + '</div>' + tools + '</div>';
   }
+
+  function renderChat(thread) {
+    if (!thread) return '<section class="card inbox-chat inbox-chat-empty"><p class="muted">Elige una conversación o abre una nueva.</p></section>';
+    const found = threadContact(thread);
+    const name = contactName(found);
+    const phoneUrl = found && app.whatsappUrl(found.record.phone, '');
+    const connected = Boolean(nativeWhatsApp || relay);
+    const messages = thread.messages.map(message => {
+      const status = whatsappSends.get(message.id);
+      const id = ' data-id="' + app.esc(message.id) + '"';
+      let state = '';
+      let actions = '';
+      if (message.draft) {
+        state = message.openedAt ? 'Abierto en WhatsApp. ¿Lo has enviado?' : 'Borrador sin enviar';
+        const openLink = phoneUrl ? '<a class="btn btn-sm" href="' + app.esc(app.whatsappUrl(found.record.phone, message.text)) + '" target="_blank" rel="noopener" data-action="inbox-open-whatsapp"' + id + '>' + (message.openedAt ? 'Volver a abrir' : 'Abrir en WhatsApp') + '</a>' : '';
+        const send = phoneUrl && connected ? app.btn('Enviar', 'inbox-whatsapp-send', 'btn-sm btn-primary', id + (status === 'pending' ? ' disabled' : '')) : '';
+        actions = '<div class="inbox-bubble-actions">' + (message.openedAt ? app.btn('Sí, enviado', 'inbox-mark-sent', 'btn-sm btn-primary', id) : '') + send + openLink +
+          app.btn('Descartar', 'inbox-discard', 'btn-sm', id + (status === 'pending' ? ' disabled' : '')) + '</div>' +
+          (connected ? '<div role="status" class="inbox-send-status" data-whatsapp-send-status>' + app.esc(whatsappSendLabels[status] || '') + '</div>' : '');
+      } else if (message.sent) state = 'Enviado ✓';
+      const time = messageTime(message);
+      return '<div class="inbox-message ' + (message.draft ? 'is-draft' : message.sent ? 'is-sent' : 'is-received') + '"><p>' + app.esc(message.text) + '</p><small>' +
+        app.esc([state, time].filter(Boolean).join(' · ')) + '</small>' + actions + '</div>';
+    }).join('');
+    const first = String(found?.record.name || '').trim().split(/\s+/)[0] || '';
+    const hello = 'Hola' + (first ? ' ' + first : '') + '. ';
+    const replies = [
+      ['Pedir datos', hello + 'Para prepararte una propuesta, ¿me dices la ubicación de la instalación y me envías una factura de luz reciente?'],
+      ['Concertar visita', hello + '¿Qué día y a qué hora te viene bien que pasemos a verlo?'],
+      ['Agradecer', hello + 'Gracias por contactar con nosotros. He anotado tu consulta y te respondo lo antes posible.']
+    ].map(([label, message]) => '<button class="btn btn-sm" type="button" data-action="inbox-reply" data-message="' + app.esc(message) + '">' + label + '</button>').join('');
+    const mainAction = !phoneUrl ? '<p class="hint">Añade un teléfono válido en la ficha para poder escribirle por WhatsApp.</p>'
+      : connected ? app.btn('Enviar', 'inbox-composer-send', 'btn-primary', ' type="button"')
+        : '<a class="btn btn-primary" href="' + app.esc(phoneUrl) + '" target="_blank" rel="noopener" data-action="inbox-open-whatsapp">Enviar por WhatsApp</a>';
+    const digits = found ? app.phoneDigits(found.record.phone) : '';
+    return '<section class="card inbox-chat" aria-label="Conversación con ' + app.esc(name) + '"><header class="inbox-chat-head"><button type="button" class="icon-btn inbox-back" data-action="inbox-back" aria-label="Volver a las conversaciones">←</button><div><h2>' + app.esc(name) + '</h2><small>' + app.esc(found?.record.phone || 'Sin teléfono') + '</small></div>' +
+      (phoneUrl ? '<a class="btn btn-sm" href="tel:+' + digits + '">Llamar</a>' : '') +
+      (found ? app.btn('Ficha', 'detail', 'btn-sm', ' data-type="' + found.type + '" data-id="' + app.esc(found.record.id) + '"') : '') + '</header>' +
+      '<div class="inbox-history">' + (messages || '<p class="muted">Escribe el primer mensaje.</p>') + '</div>' +
+      '<form class="inbox-composer" data-thread-id="' + app.esc(thread.id) + '"><div class="inbox-replies">' + replies + '</div><textarea id="inbox-text" aria-label="Escribe un mensaje" placeholder="Escribe un mensaje…" maxlength="4000" rows="2"></textarea>' +
+      '<div class="inbox-composer-actions">' + mainAction + app.btn('Anotar como recibido', 'inbox-save-incoming', 'btn-sm', ' type="button"') + app.btn('Guardar borrador', 'inbox-save-draft', 'btn-sm', ' type="button"') + '</div></form></section>';
+  }
+
+  function threadContact(thread) {
+    const lead = thread.type === 'lead' ? app.data.leads.find(row => row.id === thread.contactId) : null;
+    const clientId = thread.type === 'client' ? thread.contactId : lead && lead.clientId;
+    const client = clientId && app.data.clients.find(row => row.id === clientId);
+    return client ? { type: 'client', record: client } : lead ? { type: 'lead', record: lead } : null;
+  }
+  const contactName = found => found && (found.record.name || found.record.company) || 'Ficha no disponible';
+  const initials = name => name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+  const threadStamp = thread => String(thread.messages.at(-1)?.createdAt || '');
+  const needsReply = thread => {
+    // Un borrador sin enviar no cuenta como respuesta.
+    const last = thread.messages.filter(message => !message.draft).at(-1);
+    return Boolean(last && !last.sent);
+  };
+  function inboxPending() {
+    try { return readInbox().filter(needsReply).length; } catch (_) { return 0; }
+  }
+  // Los mensajes heredados de la bandeja antigua llevan una fecha ficticia del año 2000.
+  function messageTime(message) {
+    const date = new Date(message?.createdAt || '');
+    if (Number.isNaN(date.getTime()) || date.getFullYear() <= 2000) return '';
+    return app.dateKey(date) === app.today
+      ? date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+      : date.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' });
+  }
+
+  function addMessage(fields) {
+    const input = document.getElementById('inbox-text');
+    const thread = input?.form.dataset.threadId || '';
+    const text = String(input?.value || '').trim();
+    if (!thread || !text) {
+      app.toast('Escribe primero el mensaje.', 'bad');
+      input?.focus();
+      return null;
+    }
+    const [type, ...parts] = thread.split(':');
+    const timestamp = app.nowIso();
+    const entry = { type, contactId: parts.join(':'), text, ...fields, id: app.uid(), createdAt: timestamp, updatedAt: timestamp };
+    if (!app.commitChange(() => { app.data.inbox.push(entry); })) return null;
+    composerTexts.delete(thread);
+    input.value = '';
+    return entry;
+  }
+  function updateMessage(id, fields) {
+    return app.commitChange(() => {
+      const message = app.data.inbox.find(row => row.id === id && row.draft);
+      if (message) Object.assign(message, fields, { updatedAt: app.nowIso() });
+    });
+  }
+  const markSent = id => updateMessage(id, { draft: false, sent: true, sentAt: app.nowIso() });
 
   async function sendWhatsApp(button) {
     const draft = app.data.inbox.find(row => row.id === button.dataset.id && row.draft);
@@ -423,6 +542,12 @@
     showStatus('pending');
     try {
       const sent = await whatsapp.whatsappSend(new URL(url).pathname.slice(1), draft.text);
+      if (sent === true && markSent(draft.id)) {
+        whatsappSends.delete(draft.id);
+        if (app.view === 'inbox') app.render();
+        app.toast(whatsappSendLabels.sent, 'good');
+        return;
+      }
       showStatus(sent === true ? 'sent' : sent === null ? 'cancelled' : 'failed');
     } catch (_) {
       showStatus('failed');
@@ -459,24 +584,12 @@
       receiveSharedText(message);
       return;
     }
-    const fields = new FormData(form);
-    const threads = readInbox();
-    let entry;
-    if (form.id === 'inbox-create') {
-      const [type, ...parts] = String(fields.get('contact') || '').split(':');
-      const contactId = parts.join(':');
-      const contacts = type === 'lead' ? app.data.leads : type === 'client' ? app.data.clients : [];
-      if (!contacts.some(record => record.id === contactId)) return app.toast('Selecciona una ficha válida.', 'bad');
-      if (threads.some(row => row.type === type && row.contactId === contactId)) return app.toast('Ya existe una conversación para esta ficha.', 'bad');
-      entry = { type, contactId };
-    } else {
-      const thread = threads.find(row => row.id === form.dataset.threadId);
-      const content = String(fields.get('text') || '').trim();
-      if (!thread || !content || content.length > 4000) return app.toast('Introduce un mensaje válido.', 'bad');
-      entry = { type: thread.type, contactId: thread.contactId, text: content, draft: fields.get('direction') === 'draft' };
-    }
-    const timestamp = app.nowIso();
-    if (app.commitChange(() => { app.data.inbox.push({ ...entry, id: app.uid(), createdAt: timestamp, updatedAt: timestamp }); })) app.render();
+    const contact = String(new FormData(form).get('contact') || '');
+    const [type, ...parts] = contact.split(':');
+    const contacts = type === 'lead' ? app.data.leads : type === 'client' ? app.data.clients : [];
+    if (!contacts.some(record => record.id === parts.join(':'))) return app.toast('Selecciona una ficha válida.', 'bad');
+    activeThread = contact;
+    app.render();
   }
 
   // ── Contactar hoy: cola priorizada, plantillas y registro al contactar ──
@@ -612,11 +725,78 @@
       if (parsed) openLeadDraft(parsed);
       return true;
     }
-    if (action === 'whatsapp-reply' || action === 'whatsapp-copy-questions') {
+    if (action === 'whatsapp-copy-questions') {
       const message = target.dataset.message || '';
       if (!message) return true;
       if (navigator.clipboard?.writeText) navigator.clipboard.writeText(message).then(() => app.toast('Texto copiado. Pégalo en WhatsApp.', 'good')).catch(() => app.toast(message, 'good'));
       else app.toast(message, 'good');
+      return true;
+    }
+    if (action === 'inbox-open-thread' || action === 'inbox-back') {
+      activeThread = action === 'inbox-back' ? '' : target.dataset.threadId;
+      app.render();
+      window.scrollTo?.(0, 0);
+      return true;
+    }
+    if (action === 'inbox-chat') {
+      const { type, id } = target.dataset;
+      const existing = readInbox().find(thread => {
+        const found = threadContact(thread);
+        return found && found.type === type && found.record.id === id;
+      });
+      activeThread = existing ? existing.id : type + ':' + id;
+      app.setView('inbox');
+      window.scrollTo?.(0, 0);
+      return true;
+    }
+    if (action === 'inbox-reply') {
+      const input = document.getElementById('inbox-text');
+      if (!input) return true;
+      input.value = (input.value.trim() ? input.value.trimEnd() + '\n' : '') + target.dataset.message;
+      composerTexts.set(input.form.dataset.threadId, input.value);
+      input.focus();
+      return true;
+    }
+    if (action === 'inbox-save-incoming' || action === 'inbox-save-draft') {
+      if (addMessage({ draft: action === 'inbox-save-draft' })) app.render();
+      return true;
+    }
+    if (action === 'inbox-composer-send') {
+      const entry = addMessage({ draft: true });
+      if (entry) {
+        app.render();
+        void sendWhatsApp({ dataset: { id: entry.id } });
+      }
+      return true;
+    }
+    if (action === 'inbox-open-whatsapp') {
+      // WhatsApp no avisa a la app de si el mensaje salió: queda pendiente de confirmar.
+      const openedAt = app.nowIso();
+      const saved = target.dataset.id
+        ? app.data.inbox.find(row => row.id === target.dataset.id && row.draft)
+        : addMessage({ draft: true, openedAt });
+      const found = saved && threadContact(saved);
+      const url = found && app.whatsappUrl(found.record.phone, saved.text);
+      if (!url || (target.dataset.id && !updateMessage(saved.id, { openedAt }))) {
+        event.preventDefault();
+        return true;
+      }
+      target.href = url;
+      setTimeout(() => { if (app.view === 'inbox') app.render(); }, 0);
+      return true;
+    }
+    if (action === 'inbox-mark-sent') {
+      if (markSent(target.dataset.id)) app.render();
+      return true;
+    }
+    if (action === 'inbox-discard') {
+      const id = target.dataset.id;
+      if (!confirm('¿Descartar este borrador?')) return true;
+      if (app.commitChange(() => {
+        app.data.inbox = app.data.inbox.filter(row => row.id !== id);
+        app.data._meta.deleted.inbox = app.data._meta.deleted.inbox || {};
+        app.data._meta.deleted.inbox[id] = Date.now();
+      })) app.render();
       return true;
     }
     if (action === 'inbox-whatsapp-pair') {
@@ -691,6 +871,7 @@
 
   return {
     handleContactosAction,
+    inboxPending,
     parseSharedLead,
     receiveSharedText,
     contactActions,

@@ -123,6 +123,7 @@
     get brandLogoDraft() { return brandLogoDraft; },
     set brandLogoDraft(value) { brandLogoDraft = value; },
     get btn() { return btn; },
+    get plural() { return plural; },
     get callQueueIndex() { return callQueueIndex; },
     set callQueueIndex(value) { callQueueIndex = value; },
     get canUseCloudData() { return canUseCloudData; },
@@ -345,6 +346,7 @@
   } = window.GestionClientesModules["asistente"](shared);
   const {
     handleContactosAction,
+    inboxPending,
     contactActions,
     contactQueue,
     cqArc,
@@ -397,7 +399,8 @@
   let brandLogoDraft = '';
   let brandIconCacheKey = '';
   let brandIconCacheData = '';
-  const viewModes = { leads: 'board', works: 'board', tasks: 'board' };
+  const defaultViewMode = window.matchMedia?.('(max-width:740px)').matches ? 'list' : 'board';
+  const viewModes = { leads: defaultViewMode, works: defaultViewMode, tasks: defaultViewMode };
   let activeDrag = null;
   let touchDrag = null;
   let suppressKanbanClickUntil = 0;
@@ -482,6 +485,11 @@
     $$('.nav-item').forEach(button => button.classList.toggle('active', brandSettingsOpen
       ? button.dataset.action === 'settings-tab' && button.dataset.tab === 'marca'
       : button.dataset.view === view));
+    const tabs = $$('.bottom-nav [data-view]');
+    tabs.forEach(button => {
+      if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
   }
 
   function setView(next) {
@@ -624,6 +632,10 @@
     $('#myday-count').textContent = String(todayCount || '');
     const queue = contactQueue();
     $('#cola-count').textContent = String(queue.length || '');
+    $('#cola-count-tab').textContent = String(queue.length || '');
+    const pendingReplies = String(inboxPending() || '');
+    $('#inbox-count').textContent = pendingReplies;
+    $('#inbox-count-tab').textContent = pendingReplies;
     $('#incidents-count').textContent = String(incidentsDue || '');
     $('#visits-count').textContent = String(visitsDue || '');
     const root = $('#view-root');
@@ -646,6 +658,7 @@
   function header(eyebrow, title, sub, actions) {
     return '<div class="page-head"><div><p class="eyebrow">' + esc(eyebrow) + '</p><h1>' + esc(title) + '</h1>' + (sub ? '<p class="page-sub">' + esc(sub) + '</p>' : '') + '</div><div class="head-actions">' + (actions || '') + '</div></div>';
   }
+  function plural(count, one, many) { return count + ' ' + (count === 1 ? one : many); }
   function btn(label, action, type, extra) {
     return '<button class="btn ' + (type || '') + '" data-action="' + esc(action) + '"' + (extra || '') + '>' + label + '</button>';
   }
@@ -702,9 +715,9 @@
     const hr = new Date().getHours(); const greet = hr < 13 ? 'Buenos días' : hr < 21 ? 'Buenas tardes' : 'Buenas noches';
     const who = (data.company.owner || '').trim().split(/\s+/)[0] || data.company.name || '';
     const overdueN = data.tasks.filter(t => isTaskOpen(t) && t.due && t.due < today).length;
-    const hero = '<section class="cmd-hero"><div class="cmd-copy"><p class="eyebrow">' + esc(new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })) + '</p><h1>' + greet + (who ? ', <span>' + esc(who) + '</span>' : '') + '</h1><p class="cmd-lead">' + (queue.length ? '<b>' + queue.length + '</b> ' + (queue.length === 1 ? 'contacto espera' : 'contactos esperan') + ' tu llamada' : 'No tienes contactos pendientes') + (overdueN ? ' · <b class="bad">' + overdueN + '</b> tareas vencidas' : '') + '.</p><div class="cmd-actions"><button class="btn btn-primary" data-view="cola">Contactar hoy</button>' + newBtn('lead', 'Nuevo lead') + newBtn('client', 'Nuevo cliente') + newBtn('quote', 'Nuevo presupuesto') + btn('Nueva tarea', 'new', '', ' data-type="task"') + btn('Nueva obra', 'new', '', ' data-type="work"') + '</div></div><div class="cmd-sun">' + renderWorkProgress(data.works) + '<small class="cmd-queue-count">' + queue.length + (queue.length === 1 ? ' contacto en cola' : ' contactos en cola') + '</small></div></section>';
+    const hero = '<section class="cmd-hero"><div class="cmd-copy"><p class="eyebrow">' + esc(new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })) + '</p><h1>' + greet + (who ? ', <span>' + esc(who) + '</span>' : '') + '</h1><p class="cmd-lead">' + (queue.length ? '<b>' + queue.length + '</b> ' + (queue.length === 1 ? 'contacto espera' : 'contactos esperan') + ' tu llamada' : 'No tienes contactos pendientes') + (overdueN ? ' · <b class="bad">' + overdueN + '</b> ' + (overdueN === 1 ? 'tarea vencida' : 'tareas vencidas') : '') + '.</p><div class="cmd-actions"><button class="btn btn-primary" data-view="cola">Contactar hoy</button>' + btn('＋ Lead', 'new', '', ' data-type="lead"') + btn('＋ Cliente', 'new', '', ' data-type="client"') + btn('＋ Presupuesto', 'new', '', ' data-type="quote"') + btn('＋ Tarea', 'new', '', ' data-type="task"') + btn('＋ Obra', 'new', '', ' data-type="work"') + '</div></div><div class="cmd-sun">' + renderWorkProgress(data.works) + '<small class="cmd-queue-count">' + queue.length + (queue.length === 1 ? ' contacto en cola' : ' contactos en cola') + '</small></div></section>';
     const kp = (label, val, sub, tone) => '<div class="cmd-kpi ' + tone + '"><span>' + esc(label) + '</span><strong>' + esc(String(val)) + '</strong><small>' + esc(sub) + '</small></div>';
-    const kpis = '<div class="cmd-kpis">' + kp('Valor ponderado', money(weighted), openLeads.length + ' oportunidades abiertas', 'sun') + kp('Obras activas', activeWorks, data.works.length + ' registradas', 'sea') + kp('Pendiente de cobro', money(outstandingTotal), data.invoices.filter(i => outstanding(i) > 0).length + ' facturas abiertas', 'coral') + kp('Tareas abiertas', data.tasks.filter(t => isTaskOpen(t)).length, overdueN + ' vencidas', 'violet') + '</div>';
+    const kpis = '<div class="cmd-kpis">' + kp('Valor ponderado', money(weighted), plural(openLeads.length, 'oportunidad abierta', 'oportunidades abiertas'), 'sun') + kp('Obras activas', activeWorks, plural(data.works.length, 'registrada', 'registradas'), 'sea') + kp('Pendiente de cobro', money(outstandingTotal), plural(data.invoices.filter(i => outstanding(i) > 0).length, 'factura abierta', 'facturas abiertas'), 'coral') + kp('Tareas abiertas', data.tasks.filter(t => isTaskOpen(t)).length, plural(overdueN, 'vencida', 'vencidas'), 'violet') + '</div>';
     const stageSum = (st) => data.leads.filter(l => l.stage === st).reduce((a, l) => a + num(l.value), 0);
     const maxSum = Math.max(1, ...STATUS.lead.slice(0, 5).map(stageSum));
     const funnel = '<div class="cmd-funnel">' + STATUS.lead.slice(0, 5).map((st, k) => { const n = data.leads.filter(l => l.stage === st).length; return '<div class="cmd-fn"><div class="cmd-fn-top"><span>' + esc(st) + '</span><b>' + n + '</b></div><div class="cmd-fn-bar"><i class="s' + k + '" style="width:' + Math.max(n ? 6 : 0, Math.round(stageSum(st) / maxSum * 100)) + '%"></i></div><small>' + esc(money(stageSum(st))) + '</small></div>'; }).join('') + '</div>';
@@ -772,7 +785,7 @@
       }));
     const items = urgentIncidents.concat(tasks, leads, staleLeads, quoteFollowUps, events, invoices, dueWorks).sort((a, b) => a.rank.localeCompare(b.rank)).slice(0, 6);
     const body = items.length ? '<div class="attention-list">' + items.map((x, i) => '<button class="attention-item" data-action="detail" data-type="' + esc(x.type) + '" data-id="' + esc(x.id) + '"><span class="attention-index">' + String(i + 1).padStart(2, '0') + '</span><span class="attention-copy"><strong>' + esc(x.title) + '</strong><small>' + esc(x.detail) + '</small></span><span class="attention-arrow">↗</span></button>').join('') + '</div>' : '<div class="attention-clear"><span class="attention-check">✓</span><div><strong>Todo al día</strong><p>No hay tareas vencidas, seguimientos atrasados ni entregas próximas.</p></div><button type="button" class="text-link" data-view="myday">Ver mi día →</button></div>';
-    return card('Lo que pide atención hoy', body, items.length ? items.length + ' asuntos necesitan seguimiento' : 'Sin alertas pendientes', '<button class="text-link" data-view="myday">Abrir mi día →</button>');
+    return card('Lo que pide atención hoy', body, items.length ? plural(items.length, 'asunto necesita', 'asuntos necesitan') + ' seguimiento' : 'Sin alertas pendientes', '<button class="text-link" data-view="myday">Abrir mi día →</button>');
   }
 
   function renderRecentActivity() {
@@ -852,7 +865,7 @@
     const toolbar = '<div class="toolbar"><div class="search"><input id="search-input" type="search" value="' + esc(searchText) + '" placeholder="Buscar ' + esc(cfg.title.toLowerCase()) + '..." aria-label="Buscar ' + esc(cfg.title.toLowerCase()) + '"></div>' + (cfg.fields ? '<select id="filter-select" aria-label="Filtrar por estado"><option value="all">Todos los estados</option>' + STATUS[cfg.filter].map(s => '<option value="' + esc(s) + '"' + (filterValue === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + (key === 'tasks' ? '<option value="Alta"' + (filterValue === 'Alta' ? ' selected' : '') + '>Alta</option><option value="Media"' + (filterValue === 'Media' ? ' selected' : '') + '>Media</option><option value="Baja"' + (filterValue === 'Baja' ? ' selected' : '') + '>Baja</option>' : '') + '</select>' : '') + (['leads', 'clients', 'works'].includes(key) ? '<select id="island-filter" aria-label="Filtrar por isla">' + islandOptions(islandFilter) + '</select>' : '') + '<span class="muted small">' + items.length + (items.length === 1 ? ' registro' : ' registros') + '</span></div>';
     const hasBoard = ['leads', 'works', 'tasks'].includes(key);
     const boardDescription = key === 'leads' ? 'Arrastra cada oportunidad a otra fase; en móvil, usa el asa ⠿. También puedes elegir «Mover a». Abre la ficha para contactar o convertirla en cliente.' : key === 'tasks' ? 'Arrastra las tareas para cambiar su estado; en móvil, usa el asa ⠿. También puedes elegir «Mover a».' : 'Arrastra las obras a la fase siguiente; en móvil, usa el asa ⠿. También puedes elegir «Mover a» para actualizar su estado.';
-    const modeToggle = hasBoard ? '<div class="board-toolbar"><p>' + esc(boardDescription) + '</p><div class="view-switch" aria-label="Vista de registros"><button type="button" class="' + (viewModes[key] === 'board' ? 'active' : '') + '" data-action="toggle-view-mode" data-view-mode="board" data-list-key="' + key + '">Kanban</button><button type="button" class="' + (viewModes[key] === 'list' ? 'active' : '') + '" data-action="toggle-view-mode" data-view-mode="list" data-list-key="' + key + '">Lista</button></div></div>' : '';
+    const modeToggle = hasBoard ? '<div class="board-toolbar">' + (viewModes[key] === 'board' ? '<p>' + esc(boardDescription) + '</p>' : '') + '<div class="view-switch" aria-label="Vista de registros"><button type="button" class="' + (viewModes[key] === 'board' ? 'active' : '') + '" data-action="toggle-view-mode" data-view-mode="board" data-list-key="' + key + '">Kanban</button><button type="button" class="' + (viewModes[key] === 'list' ? 'active' : '') + '" data-action="toggle-view-mode" data-view-mode="list" data-list-key="' + key + '">Lista</button></div></div>' : '';
     const content = !items.length ? empty(q || filterValue !== 'all' || islandFilter !== 'all' ? 'No se encontraron resultados' : 'Todavía no hay registros', q ? 'Prueba con otra búsqueda.' : 'Crea el primero para empezar a organizarlo.', cfg.type, 'Crear ' + cfg.singular) : hasBoard && viewModes[key] === 'board' ? renderKanbanBoard(key, items) : '<div class="list">' + items.map(x => renderListRow(key, x)).join('') + '</div>';
     return head + '<section class="card">' + modeToggle + toolbar + content + '</section>';
   }
@@ -864,7 +877,7 @@
         : x.stage !== 'Perdido' ? '<button type="button" class="btn btn-sm btn-primary" data-action="convert-lead" data-id="' + esc(x.id) + '">Pasar a cliente →</button>' : '<button type="button" class="btn btn-sm" data-action="detail" data-type="lead" data-id="' + esc(x.id) + '">Ver oportunidad →</button>';
       return '<div class="row-item list-flow-row"><div class="row-main" data-action="detail" data-type="lead" data-id="' + esc(x.id) + '"><div class="row-title">' + esc(x.name || x.company) + badge(x.stage) + '</div><div class="row-sub">' + esc((x.company && x.name ? x.company + ' · ' : '') + (x.island ? x.island + ' · ' : '') + (x.source || 'Origen sin indicar') + (x.nextDate ? ' · próximo paso ' + dateFmt(x.nextDate) : ' · sin seguimiento')) + '</div></div><div class="row-end"><div class="row-value-block"><div class="row-amount">' + esc(money(x.value)) + '</div><div class="row-date">' + esc(x.owner ? teamName(x.owner) : 'Valor estimado') + '</div></div>' + nextAction + '</div></div>';
     }
-    if (key === 'clients') return '<div class="row-item list-flow-row"><div class="row-main" data-action="detail" data-type="client" data-id="' + esc(x.id) + '"><div class="row-title">' + (x.pinned === 'Importante' ? '<span aria-label="Cliente importante">★ </span>' : '') + esc(x.company || x.name) + '</div><div class="row-sub">' + esc([x.name && x.company ? x.name : '', x.island, x.email, x.phone, data.works.filter(w => w.clientId === x.id).length + ' obras'].filter(Boolean).join(' · ')) + '</div></div><div class="row-end"><span class="row-date">' + esc(x.city || '') + '</span><button type="button" class="btn btn-sm" data-action="quick-new" data-type="work" data-client-id="' + esc(x.id) + '">＋ Crear obra</button></div></div>';
+    if (key === 'clients') return '<div class="row-item list-flow-row"><div class="row-main" data-action="detail" data-type="client" data-id="' + esc(x.id) + '"><div class="row-title">' + (x.pinned === 'Importante' ? '<span aria-label="Cliente importante">★ </span>' : '') + esc(x.company || x.name) + '</div><div class="row-sub">' + esc([x.name && x.company ? x.name : '', x.island, x.email, x.phone, plural(data.works.filter(w => w.clientId === x.id).length, 'obra', 'obras')].filter(Boolean).join(' · ')) + '</div></div><div class="row-end"><span class="row-date">' + esc(x.city || '') + '</span><div class="client-row-actions">' + (whatsappUrl(x.phone, '') ? '<a class="btn btn-sm" href="tel:+' + phoneDigits(x.phone) + '">Llamar</a><button type="button" class="btn btn-sm" data-action="inbox-chat" data-type="client" data-id="' + esc(x.id) + '">Escribir</button>' : '') + '<button type="button" class="btn btn-sm" data-action="quick-new" data-type="work" data-client-id="' + esc(x.id) + '">＋ Crear obra</button></div></div></div>';
     if (key === 'works') return '<div class="row-item list-flow-row"><div class="row-main" data-action="detail" data-type="work" data-id="' + esc(x.id) + '"><div class="row-title">' + esc(x.name) + badge(x.status) + '</div><div class="row-sub">' + esc(selected(data.clients, x.clientId) + (x.island ? ' · ' + x.island : '') + (x.address ? ' · ' + x.address : '') + (x.end ? ' · entrega ' + dateFmt(x.end) : '')) + '</div><div class="progress" style="margin-top:8px"><i style="width:' + Math.min(100, Math.max(0, num(x.progress))) + '%"></i></div></div><div class="row-end"><div class="row-value-block"><div class="row-amount">' + esc(money(x.budget)) + '</div><div class="row-date">' + esc(Math.round(num(x.progress)) + '% completado') + '</div></div><div class="row-quick-actions"><button type="button" class="btn btn-sm" data-action="quick-new" data-type="task" data-client-id="' + esc(x.clientId || '') + '" data-work-id="' + esc(x.id) + '">＋ Tarea</button><button type="button" class="btn btn-sm" data-action="quick-new" data-type="quote" data-client-id="' + esc(x.clientId || '') + '" data-work-id="' + esc(x.id) + '">Presupuesto</button>' + workQuickActions(x) + '</div></div></div>';
     if (key === 'tasks') {
       return '<div class="row-item"><div class="row-main" data-action="detail" data-type="task" data-id="' + esc(x.id) + '"><div class="row-title">' + esc(x.title) + badge(x.status) + badge(x.category || 'General') + badge(x.priority || 'Media') + '</div><div class="row-sub">' + esc(workName(x.workId) || selected(data.clients, x.clientId) || 'Sin proyecto') + (x.owner ? ' · ' + teamName(x.owner) : '') + '</div></div><div class="row-end"><span class="row-date">' + esc(x.due ? 'Vence ' + dateFmt(x.due) : 'Sin fecha') + '</span>' + taskStatusButton(x.id, x.status) + '</div></div>';
@@ -1492,6 +1505,7 @@
       handleAgendaAction(action, target) ||
       handleContactosAction(action, target) ||
       handleNubeAction(action, target)) return;
+    if (action === 'open-sidebar') { $('#sidebar').classList.add('open'); return; }
     if (action === 'close-sidebar') { $('#sidebar').classList.remove('open'); return; }
     if (action === 'close-modal') { $('#modal-root').innerHTML = ''; if (cloudRefreshPending) render(); return; }
     if (action === 'backdrop' && target === $('.modal-backdrop')) { $('#modal-root').innerHTML = ''; if (cloudRefreshPending) render(); return; }
@@ -1613,7 +1627,8 @@
   document.addEventListener('pointerup', event => finishTouchDrag(event, true));
   document.addEventListener('pointercancel', event => finishTouchDrag(event, false));
   document.addEventListener('submit', (event) => {
-    if (event.target.id === 'whatsapp-import' || event.target.id === 'inbox-create' || event.target.matches('.inbox-message-form')) { event.preventDefault(); saveInboxForm(event.target); }
+    if (event.target.id === 'whatsapp-import' || event.target.id === 'inbox-create') { event.preventDefault(); saveInboxForm(event.target); }
+    else if (event.target.matches('.inbox-composer')) event.preventDefault();
     else if (event.target.id === 'entity-form') {
       event.preventDefault();
       if (event.target.dataset.type === 'document') saveDocumentForm(event.target);

@@ -339,3 +339,80 @@ test('creates the first converted work with the client name and no new-work pref
   const workName = await page.evaluate(() => JSON.parse(localStorage.getItem('gestion_clientes_data_v1')).works[0].name);
   assert.equal(workName, 'Ana Cliente');
 });
+
+const chatData = {
+  version: 1, company: { owner: 'Marina' }, works: [], tasks: [], quotes: [], invoices: [],
+  leads: [{ id: 'l1', name: 'Ana Pérez', stage: 'Nuevo', phone: '600123456' }],
+  clients: [{ id: 'c1', name: 'Carmen Ruiz', phone: '600222333' }, { id: 'c2', name: 'Sin Teléfono' }],
+  inbox: [{ id: 'm1', type: 'lead', contactId: 'l1', text: 'Quiero precio', draft: false, createdAt: '2026-01-02T10:00:00.000Z', updatedAt: '2026-01-02T10:00:00.000Z' }]
+};
+const openChatApp = async (t) => {
+  const { page, url } = await openApp(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.addInitScript(data => {
+    const key = 'gestion_clientes_data_v1';
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
+  }, chatData);
+  await page.goto(url);
+  return { page, inbox: () => page.evaluate(() => JSON.parse(localStorage.getItem('gestion_clientes_data_v1')).inbox) };
+};
+
+test('answers a customer from the chat and remembers the sent message after reloading', async (t) => {
+  const { page, inbox } = await openChatApp(t);
+  const tab = page.locator('.bottom-nav [data-view="inbox"]');
+  assert.equal(await page.locator('#inbox-count-tab').textContent(), '1');
+  await tab.click();
+  await page.locator('.inbox-row').filter({ hasText: 'Ana Pérez' }).click();
+  await page.getByRole('button', { name: 'Concertar visita' }).click();
+  const composer = page.getByLabel('Escribe un mensaje');
+  assert.match(await composer.inputValue(), /^Hola Ana\./);
+  const link = await page.getByRole('link', { name: 'Enviar por WhatsApp' }).elementHandle();
+  await link.evaluate(element => element.addEventListener('click', event => event.preventDefault(), { once: true }));
+  await link.click();
+  assert.match(await link.getAttribute('href'), /^https:\/\/wa\.me\/34600123456\?text=Hola/);
+  await page.getByText('¿Lo has enviado?', { exact: false }).waitFor();
+  assert.equal(await composer.inputValue(), '');
+  assert.equal(await page.locator('#inbox-count-tab').textContent(), '1');
+  await page.getByRole('button', { name: 'Sí, enviado' }).click();
+  await page.locator('.inbox-message.is-sent').waitFor();
+  assert.equal(await page.locator('#inbox-count-tab').textContent(), '');
+  await page.reload();
+  await tab.click();
+  await page.locator('.inbox-row').filter({ hasText: 'Ana Pérez' }).click();
+  assert.equal(await page.locator('.inbox-message.is-sent').count(), 1);
+  assert.equal(await page.locator('.inbox-message.is-draft').count(), 0);
+  assert.equal((await inbox()).length, 2);
+});
+
+test('opens a chat from the client list, keeps unsent text and discards drafts', async (t) => {
+  const { page, inbox } = await openChatApp(t);
+  page.on('dialog', dialog => dialog.accept());
+  await page.locator('.bottom-nav [data-view="clients"]').click();
+  assert.equal(await page.getByRole('button', { name: 'Escribir', exact: true }).count(), 1);
+  await page.getByRole('button', { name: 'Escribir', exact: true }).click();
+  const composer = page.getByLabel('Escribe un mensaje');
+  await composer.fill('Mañana a las diez');
+  await page.getByRole('button', { name: 'Volver a las conversaciones' }).click();
+  await page.locator('.bottom-nav [data-view="clients"]').click();
+  await page.getByRole('button', { name: 'Escribir', exact: true }).click();
+  await page.waitForFunction(() => document.getElementById('inbox-text').value === 'Mañana a las diez');
+  await page.getByRole('button', { name: 'Guardar borrador' }).click();
+  await page.locator('.inbox-message.is-draft').waitFor();
+  await page.getByRole('button', { name: 'Descartar' }).click();
+  await page.locator('.inbox-message.is-draft').waitFor({ state: 'detached' });
+  assert.equal((await inbox()).length, 1);
+  await composer.fill('¿Venís hoy?');
+  await page.getByRole('button', { name: 'Anotar como recibido' }).click();
+  await page.locator('.inbox-message.is-received').waitFor();
+  assert.equal(await page.locator('#inbox-count-tab').textContent(), '2');
+});
+
+test('keeps the phone screens inside the viewport', async (t) => {
+  const { page } = await openChatApp(t);
+  for (const view of ['dashboard', 'cola', 'agenda', 'leads', 'clients', 'inbox', 'works', 'finance', 'settings']) {
+    await page.locator('.nav-item[data-view="' + view + '"]').evaluate(button => button.click());
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, view);
+  }
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Más' }).click();
+  await page.locator('.sidebar.open button.nav-item[data-view="agenda"]').click();
+  await page.getByRole('heading', { name: 'Agenda', exact: true }).waitFor();
+});

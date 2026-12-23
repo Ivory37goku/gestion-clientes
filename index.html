@@ -35,7 +35,7 @@
         <p class="nav-caption">COMERCIAL</p>
         <button class="nav-item" data-view="leads"><span class="nav-icon">✳</span>Leads<span class="nav-count" id="leads-count"></span></button>
         <button class="nav-item" data-view="clients"><span class="nav-icon">♙</span>Clientes</button>
-        <button class="nav-item" data-view="inbox"><span class="nav-icon">✉</span>Bandeja</button>
+        <button class="nav-item" data-view="inbox"><span class="nav-icon">✉</span>Bandeja<span class="nav-count" id="inbox-count"></span></button>
         <button class="nav-item" data-view="quotes"><span class="nav-icon">▤</span>Presupuestos</button>
         <p class="nav-caption">OPERACIONES</p>
         <button class="nav-item" data-view="works"><span class="nav-icon">▦</span>Obras</button>
@@ -80,6 +80,13 @@
       <div id="view-root" class="view-root" aria-live="polite"></div>
     </main>
   </div>
+  <nav class="bottom-nav" aria-label="Accesos rápidos">
+    <button type="button" data-view="dashboard"><span aria-hidden="true">⌂</span>Resumen</button>
+    <button type="button" data-view="cola"><span aria-hidden="true">☀</span>Contactar<b id="cola-count-tab"></b></button>
+    <button type="button" data-view="inbox"><span aria-hidden="true">✉</span>Bandeja<b id="inbox-count-tab"></b></button>
+    <button type="button" data-view="clients"><span aria-hidden="true">♙</span>Clientes</button>
+    <button type="button" data-action="open-sidebar"><span aria-hidden="true">☰</span>Más</button>
+  </nav>
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
   <script src="./cloud-config.js"></script>
