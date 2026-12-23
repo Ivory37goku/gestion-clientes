@@ -416,3 +416,67 @@ test('keeps the phone screens inside the viewport', async (t) => {
   await page.locator('.sidebar.open button.nav-item[data-view="agenda"]').click();
   await page.getByRole('heading', { name: 'Agenda', exact: true }).waitFor();
 });
+
+test('receives WhatsApp notifications on Android and answers from the chat', async t => {
+  const { page, url } = await openApp(t, { viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => {
+    const time = Date.now() - 60000;
+    window.testWaiting = [
+      { id: 'wa-1', chat: 'c1', text: 'Hola, ¿cuándo venís?', time, name: 'Ana López', phone: '' },
+      { id: 'wa-2', chat: 'c2', text: '<b>Quiero placas</b>', time, name: '', phone: '+34 611 222 333' }
+    ];
+    window.testCanReply = ['c1', 'c2'];
+    window.testReplies = [];
+    window.testResult = true;
+    window.AndroidBridge = {
+      getNotificationState: () => 'Sin activar',
+      getWhatsAppMessages: () => JSON.stringify(window.testWaiting),
+      getWhatsAppState: () => JSON.stringify({ allowed: true, canReply: window.testCanReply }),
+      removeWhatsAppMessages: ids => { window.testWaiting = window.testWaiting.filter(row => !JSON.parse(ids).includes(row.id)); return true; },
+      replyWhatsApp: (chat, text, id) => { window.testReplies.push([chat, text]); setTimeout(() => window.__gcWhatsAppReply(id, window.testResult), 0); }
+    };
+    if (!localStorage.getItem('gestion_clientes_data_v1')) localStorage.setItem('gestion_clientes_data_v1', JSON.stringify({
+      version: 1, company: { name: 'Prueba' }, clients: [{ id: 'ana', name: 'Ana López', phone: '600111222' }],
+      leads: [], works: [], tasks: [], quotes: [], invoices: [], payments: [], expenses: [], events: [], documents: [], team: [], inbox: []
+    }));
+  });
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('gestion_clientes_data_v1')).inbox);
+  await page.goto(url);
+  await page.evaluate(() => window.__gcWhatsAppRefresh());
+  assert.deepEqual((await stored()).map(row => [row.id, row.contactId, row.whatsappChat]), [['wa-1', 'ana', 'c1']]);
+  assert.deepEqual(await page.evaluate(() => window.testWaiting.map(row => row.id)), ['wa-2']);
+
+  await page.evaluate(() => { location.hash = ''; document.querySelector('[data-view="inbox"]').click(); });
+  const unknown = page.locator('.inbox-unknown');
+  await unknown.getByText('<b>Quiero placas</b>').waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: process.env.TEST_SHOT || '/dev/null', type: 'png' });
+
+  await page.locator('.inbox-row', { hasText: 'Ana López' }).click();
+  await page.fill('#inbox-text', 'Mañana a las 9');
+  // Llega otro mensaje mientras se escribe: no se pierde el texto ni el teclado.
+  await page.evaluate(() => { window.testWaiting.push({ id: 'wa-3', chat: 'c1', text: 'Estoy en casa', time: Date.now(), name: 'Ana', phone: '' }); window.__gcWhatsAppRefresh(); });
+  await page.locator('.inbox-message', { hasText: 'Estoy en casa' }).waitFor();
+  assert.equal(await page.inputValue('#inbox-text'), 'Mañana a las 9');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'inbox-text');
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+  await page.locator('.inbox-message.is-sent', { hasText: 'Mañana a las 9' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.testReplies), [['c1', 'Mañana a las 9']]);
+
+  // Si el aviso ha desaparecido, el texto queda como borrador y no como enviado.
+  await page.evaluate(() => { window.testResult = false; });
+  await page.fill('#inbox-text', 'Otra cosa');
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+  await page.getByText('Ese aviso ya no está en el móvil', { exact: false }).waitFor();
+  assert.equal((await stored()).find(row => row.text === 'Otra cosa').draft, true);
+  await page.evaluate(() => { window.testCanReply = []; document.activeElement.blur(); window.__gcWhatsAppRefresh(); });
+  await page.getByRole('link', { name: 'Enviar por WhatsApp' }).waitFor();
+
+  await page.click('.inbox-back');
+  await unknown.getByRole('button', { name: 'Crear lead' }).click();
+  assert.equal(await page.inputValue('#entity-form [name="phone"]'), '+34 611 222 333');
+  await page.fill('#entity-form [name="name"]', 'Luis');
+  await page.locator('#entity-form button[type="submit"]').click();
+  await page.waitForFunction(() => !window.testWaiting.length);
+  assert.equal((await stored()).filter(row => row.type === 'lead' && row.text === '<b>Quiero placas</b>').length, 1);
+});

@@ -50,6 +50,13 @@ android {
     }
 
     buildTypes {
+        // Copia para probar junto a la app instalada, sin tocar sus datos.
+        prueba {
+            initWith debug
+            applicationIdSuffix '.prueba'
+            versionNameSuffix '-prueba'
+            matchingFallbacks = ['debug']
+        }
         release {
             if (releaseKeystore.isPresent()) {
                 signingConfig signingConfigs.release

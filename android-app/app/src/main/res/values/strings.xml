@@ -3,4 +3,6 @@
     <string name='app_name'>Gestión Clientes</string>
     <string name='notification_channel_name'>Avisos de Gestión Clientes</string>
     <string name='notification_channel_description'>Recordatorios de tareas y seguimientos mientras la aplicación está abierta.</string>
+    <string name="whatsapp_listener_name">Mensajes de WhatsApp Business</string>
+    <bool name="local_only">false</bool>
 </resources>

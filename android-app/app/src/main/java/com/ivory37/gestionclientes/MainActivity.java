@@ -170,6 +170,7 @@ public final class MainActivity extends Activity {
                 if (loadingOverlay != null) loadingOverlay.setVisibility(View.GONE);
                 openReminderScreen();
                 deliverSharedText(getIntent());
+                refreshWhatsApp();
             }
 
             @Override
@@ -269,6 +270,14 @@ public final class MainActivity extends Activity {
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
         setContentView(root);
         createNotificationChannel();
+        WhatsAppNotifications.watch(() -> runOnUiThread(this::refreshWhatsApp));
+        if (getResources().getBoolean(R.bool.local_only)) {
+            // Copia de prueba: usa sus propios archivos y no la app publicada.
+            hostedBootstrapped = true;
+            hostedFallbackActive = true;
+            webView.loadUrl(LOCAL_URL);
+            return;
+        }
         hostedBootstrapped = getSharedPreferences(BRIDGE_PREFS, MODE_PRIVATE).getBoolean("hosted_bootstrapped", false);
         if (hostedBootstrapped) {
             loadingHosted = true;
@@ -373,6 +382,27 @@ public final class MainActivity extends Activity {
                 "if(window.__ivoryAndroidRefreshNotifications){window.__ivoryAndroidRefreshNotifications();}",
                 null
         );
+    }
+
+    private void refreshWhatsApp() {
+        if (webView == null) return;
+        webView.evaluateJavascript("typeof window.__gcWhatsAppRefresh === 'function' && window.__gcWhatsAppRefresh()", null);
+    }
+
+    private void openWhatsAppAccess() {
+        Intent list = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                                new android.content.ComponentName(this, WhatsAppNotifications.class).flattenToString()));
+            } else startActivity(list);
+        } catch (ActivityNotFoundException error) {
+            try { startActivity(list); }
+            catch (ActivityNotFoundException missing) {
+                Toast.makeText(this, "Busca «Acceso a notificaciones» en Ajustes de Android.", Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private void showNativeNotification(String title, String body) {
@@ -698,6 +728,8 @@ public final class MainActivity extends Activity {
         if (webView != null) {
             webView.onResume();
             refreshNotificationLabel();
+            WhatsAppNotifications.reconnect(this);
+            refreshWhatsApp();
         }
     }
 
@@ -709,6 +741,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        WhatsAppNotifications.watch(null);
         finishCamera(false);
         if (webView != null) {
             webView.removeJavascriptInterface("AndroidBridge");
@@ -862,6 +895,41 @@ public final class MainActivity extends Activity {
             } catch (org.json.JSONException error) {
                 return false;
             }
+        }
+
+        @JavascriptInterface
+        public String getWhatsAppState() {
+            return WhatsAppNotifications.state(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public String getWhatsAppMessages() {
+            return WhatsAppNotifications.waiting(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public boolean removeWhatsAppMessages(String ids) {
+            return WhatsAppNotifications.remove(MainActivity.this, ids);
+        }
+
+        @JavascriptInterface
+        public void openWhatsAppSettings(boolean appDetails) {
+            runOnUiThread(() -> {
+                if (!appDetails) { openWhatsAppAccess(); return; }
+                startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", getPackageName(), null)));
+            });
+        }
+
+        @JavascriptInterface
+        public void replyWhatsApp(String conversation, String text, String requestId) {
+            runOnUiThread(() -> {
+                String current = webView == null ? null : webView.getUrl();
+                if (current == null || !(isHostedApp(Uri.parse(current)) || isLocalPage(Uri.parse(current)))) return;
+                boolean sent = WhatsAppNotifications.reply(MainActivity.this, conversation, text);
+                webView.evaluateJavascript("window.__gcWhatsAppReply && window.__gcWhatsAppReply("
+                        + org.json.JSONObject.quote(requestId) + "," + sent + ")", null);
+            });
         }
 
         @JavascriptInterface

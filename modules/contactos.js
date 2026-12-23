@@ -40,6 +40,88 @@
   let pendingWhatsAppImport = null;
   let activeThread = '';
   const composerTexts = new Map();
+  // Android entrega los mensajes que WhatsApp Business muestra como notificación. Los de personas
+  // sin ficha se quedan en el móvil: no se guardan ni se sincronizan hasta elegir dónde van.
+  const phoneBridge = typeof window.AndroidBridge?.getWhatsAppMessages === 'function' ? window.AndroidBridge : null;
+  let phoneState = { allowed: false, canReply: [] };
+  let phoneUnknown = [];
+  const phoneReplies = new Set();
+
+  function phoneContact(message) {
+    const previous = app.data.inbox.findLast(entry => entry.whatsappChat === message.chat && threadContact(entry));
+    if (previous) return { type: previous.type, contactId: previous.contactId };
+    const matches = contactCandidates({ phone: message.phone, name: message.name }).filter(item => item.type !== 'work');
+    return matches.length === 1 ? { type: matches[0].type, contactId: matches[0].record.id } : null;
+  }
+  function savePhoneMessages(messages, contactOf) {
+    const known = new Set(app.data.inbox.map(entry => entry.id));
+    const entries = [];
+    const done = [];
+    for (const message of messages) {
+      const contact = contactOf(message);
+      if (!contact) continue;
+      done.push(message);
+      if (known.has(message.id)) continue;
+      entries.push({ type: contact.type, contactId: contact.contactId, text: message.text, draft: false, sent: false, whatsappChat: message.chat,
+        id: message.id, createdAt: new Date(message.time).toISOString(), updatedAt: app.nowIso() });
+    }
+    // Solo se quitan del móvil cuando ya están guardados en la ficha.
+    if (entries.length && !app.commitChange(() => { app.data.inbox.push(...entries); })) return { entries: [], done: [] };
+    if (done.length) phoneBridge.removeWhatsAppMessages(JSON.stringify(done.map(message => message.id)));
+    return { entries, done };
+  }
+  function refreshPhone() {
+    if (!phoneBridge) return;
+    let waiting;
+    let state;
+    try {
+      waiting = JSON.parse(phoneBridge.getWhatsAppMessages());
+      state = JSON.parse(phoneBridge.getWhatsAppState());
+    } catch (_) { return; }
+    const before = JSON.stringify([phoneState, phoneUnknown]);
+    const { entries, done } = savePhoneMessages(waiting, phoneContact);
+    phoneState = { allowed: state.allowed === true, canReply: state.canReply || [] };
+    phoneUnknown = waiting.filter(message => !done.includes(message));
+    if (entries.length || before !== JSON.stringify([phoneState, phoneUnknown])) refreshInbox();
+    if (entries.length && !(app.view === 'inbox' && activeThread)) {
+      app.toast(entries.length === 1 ? 'Nuevo mensaje de ' + contactName(threadContact(entries[0])) + '.' : entries.length + ' mensajes nuevos de WhatsApp.', 'good');
+    }
+  }
+  // Mientras se escribe solo se cambian el historial y el botón, para no cerrar el teclado.
+  function refreshInbox() {
+    const pending = String(inboxPending() || '');
+    for (const id of ['inbox-count', 'inbox-count-tab']) {
+      const badge = document.getElementById(id);
+      if (badge) badge.textContent = pending;
+    }
+    if (app.view !== 'inbox') return;
+    if (app.$('#modal-root').children.length) { app.cloudRefreshPending = true; return; }
+    const history = document.querySelector('.inbox-history');
+    const thread = history && readInbox().find(row => row.id === activeThread);
+    if (thread && document.activeElement?.id === 'inbox-text') {
+      history.innerHTML = renderMessages(thread);
+      history.scrollTop = history.scrollHeight;
+      document.querySelector('[data-inbox-main]').innerHTML = renderMainAction(thread);
+    } else if (!document.activeElement?.closest?.('.inbox-tools, .inbox-new, .inbox-unknown')) app.render();
+  }
+  function replyChat(thread) {
+    const chat = thread.messages.findLast(message => message.whatsappChat)?.whatsappChat;
+    return chat && phoneState.canReply.includes(chat) ? chat : '';
+  }
+  function sendFromPhone(draft) {
+    const thread = draft && readInbox().find(row => row.id === draft.type + ':' + draft.contactId);
+    const chat = thread && replyChat(thread);
+    if (!chat || phoneReplies.has(draft.id)) return;
+    phoneReplies.add(draft.id);
+    phoneBridge.replyWhatsApp(chat, draft.text, draft.id);
+  }
+  window.__gcWhatsAppRefresh = () => { refreshPhone(); return true; };
+  window.__gcWhatsAppReply = (id, sent) => {
+    if (!phoneReplies.delete(id)) return;
+    if (sent) markSent(id);
+    else app.toast('Ese aviso ya no está en el móvil. El mensaje queda como borrador: ábrelo en WhatsApp.', 'bad');
+    refreshInbox();
+  };
   if (document.addEventListener) document.addEventListener('input', event => {
     if (event.target.id === 'inbox-text') composerTexts.set(event.target.form.dataset.threadId, event.target.value);
   });
@@ -416,7 +498,7 @@
     const toolsOpen = previousTools ? previousTools.open : !threads.length && !current;
     const tools = '<details class="inbox-tools" data-inbox-tools' + (toolsOpen ? ' open' : '') + '><summary>Importar un chat y conexión de WhatsApp</summary><div class="stack">' +
       app.card('Crear lead desde WhatsApp Business', capture + '<p class="hint">En WhatsApp Business abre la conversación, pulsa ⋮ → Más → Exportar chat → Sin archivos multimedia y elige Gestión Clientes. Se importará el archivo de texto y se abrirá un borrador para revisar; el teléfono solo se rellenará si aparece escrito en el chat. Si Gestión Clientes no aparece en la lista, guarda la exportación .txt en el dispositivo y ábrela con el selector de archivos de aquí.</p>') +
-      connection + '</div></details>';
+      renderPhoneCard() + connection + '</div></details>';
     const hadFocus = document.activeElement?.id === 'inbox-text';
     setTimeout(() => {
       const history = document.querySelector('.inbox-history');
@@ -427,13 +509,37 @@
       if (hadFocus && input) input.focus();
       else document.body.classList.remove('is-typing');
     }, 0);
-    return '<div class="inbox-view' + (current ? ' has-chat' : '') + '">' + heading + '<div class="inbox-layout">' + listPane + renderChat(current) + '</div>' + tools + '</div>';
+    return '<div class="inbox-view' + (current ? ' has-chat' : '') + '">' + heading + (current ? '' : renderPhoneUnknown(contacts)) + '<div class="inbox-layout">' + listPane + renderChat(current) + '</div>' + tools + '</div>';
   }
 
-  function renderChat(thread) {
-    if (!thread) return '<section class="card inbox-chat inbox-chat-empty"><p class="muted">Elige una conversación o abre una nueva.</p></section>';
+  function renderPhoneCard() {
+    if (!phoneBridge) return '';
+    return app.card('WhatsApp Business de este móvil', phoneState.allowed
+      ? '<p><strong>Activado.</strong> Los mensajes nuevos de tus clientes aparecen aquí y puedes contestarlos sin salir de la app mientras su notificación siga en el móvil.</p>' +
+        app.btn('Cambiar permiso', 'inbox-phone-access', 'btn-sm')
+      : '<p>Recibe aquí los mensajes de WhatsApp Business y contéstalos con tu número de siempre.</p>' +
+        '<p class="hint">Android te pedirá permiso para leer notificaciones. La app solo guarda las de WhatsApp Business, sin grupos, y nunca contesta sola.</p>' +
+        '<div class="quick-actions">' + app.btn('Activar', 'inbox-phone-access', 'btn-primary') + '</div>' +
+        '<details><summary>¿Android no te deja activarlo?</summary><p>Pulsa el botón de abajo, abre el menú ⋮ de arriba y elige «Permitir ajustes restringidos». Después vuelve aquí y pulsa Activar.</p>' +
+        app.btn('Abrir información de la app', 'inbox-phone-details', 'btn-sm') + '</details>');
+  }
+  function renderPhoneUnknown(contacts) {
+    const chats = Map.groupBy ? Map.groupBy(phoneUnknown, message => message.chat) : phoneUnknown.reduce((groups, message) =>
+      groups.set(message.chat, [...(groups.get(message.chat) || []), message]), new Map());
+    if (!chats.size) return '';
+    return '<section class="card inbox-unknown" aria-label="Mensajes sin ficha"><h2>Mensajes sin ficha</h2><p class="hint">Solo están en este móvil. Elige dónde guardarlos.</p>' +
+      Array.from(chats, ([chat, messages]) => {
+        const last = messages.at(-1);
+        const name = last.name || last.phone || 'Sin nombre';
+        const data = ' data-chat="' + app.esc(chat) + '"';
+        return '<div class="inbox-unknown-chat"><strong>' + app.esc(name) + '</strong>' + (messages.length > 1 ? ' <small>' + messages.length + ' mensajes</small>' : '') +
+          '<p>' + app.esc(last.text) + '</p><div class="inbox-bubble-actions">' + app.btn('Crear lead', 'inbox-phone-lead', 'btn-sm btn-primary', data) + app.btn('Quitar', 'inbox-phone-remove', 'btn-sm', data) + '</div>' +
+          (contacts ? '<div class="field inbox-bubble-actions"><select data-phone-contact aria-label="Ficha para ' + app.esc(name) + '"><option value="">Ya tiene ficha…</option>' + contacts + '</select>' + app.btn('Guardar ahí', 'inbox-phone-assign', 'btn-sm', data) + '</div>' : '') + '</div>';
+      }).join('') + '</section>';
+  }
+
+  function renderMessages(thread) {
     const found = threadContact(thread);
-    const name = contactName(found);
     const phoneUrl = found && app.whatsappUrl(found.record.phone, '');
     const connected = Boolean(nativeWhatsApp || relay);
     const messages = thread.messages.map(message => {
@@ -445,7 +551,8 @@
         state = message.openedAt ? 'Abierto en WhatsApp. ¿Lo has enviado?' : 'Borrador sin enviar';
         const openLink = phoneUrl ? '<a class="btn btn-sm" href="' + app.esc(app.whatsappUrl(found.record.phone, message.text)) + '" target="_blank" rel="noopener" data-action="inbox-open-whatsapp"' + id + '>' + (message.openedAt ? 'Volver a abrir' : 'Abrir en WhatsApp') + '</a>' : '';
         const send = phoneUrl && connected ? app.btn('Enviar', 'inbox-whatsapp-send', 'btn-sm btn-primary', id + (status === 'pending' ? ' disabled' : '')) : '';
-        actions = '<div class="inbox-bubble-actions">' + (message.openedAt ? app.btn('Sí, enviado', 'inbox-mark-sent', 'btn-sm btn-primary', id) : '') + send + openLink +
+        const reply = replyChat(thread) ? app.btn('Enviar', 'inbox-phone-resend', 'btn-sm btn-primary', id + (phoneReplies.has(message.id) ? ' disabled' : '')) : '';
+        actions = '<div class="inbox-bubble-actions">' + reply + (message.openedAt ? app.btn('Sí, enviado', 'inbox-mark-sent', 'btn-sm btn-primary', id) : '') + send + openLink +
           app.btn('Descartar', 'inbox-discard', 'btn-sm', id + (status === 'pending' ? ' disabled' : '')) + '</div>' +
           (connected ? '<div role="status" class="inbox-send-status" data-whatsapp-send-status>' + app.esc(whatsappSendLabels[status] || '') + '</div>' : '');
       } else if (message.sent) state = 'Enviado ✓';
@@ -453,6 +560,23 @@
       return '<div class="inbox-message ' + (message.draft ? 'is-draft' : message.sent ? 'is-sent' : 'is-received') + '"><p>' + app.esc(message.text) + '</p><small>' +
         app.esc([state, time].filter(Boolean).join(' · ')) + '</small>' + actions + '</div>';
     }).join('');
+    return messages || '<p class="muted">Escribe el primer mensaje.</p>';
+  }
+
+  function renderMainAction(thread) {
+    const found = threadContact(thread);
+    const phoneUrl = found && app.whatsappUrl(found.record.phone, '');
+    if (replyChat(thread)) return app.btn('Enviar', 'inbox-phone-send', 'btn-primary', ' type="button"');
+    if (!phoneUrl) return '<p class="hint">Añade un teléfono válido en la ficha para poder escribirle por WhatsApp.</p>';
+    return nativeWhatsApp || relay ? app.btn('Enviar', 'inbox-composer-send', 'btn-primary', ' type="button"')
+      : '<a class="btn btn-primary" href="' + app.esc(phoneUrl) + '" target="_blank" rel="noopener" data-action="inbox-open-whatsapp">Enviar por WhatsApp</a>';
+  }
+
+  function renderChat(thread) {
+    if (!thread) return '<section class="card inbox-chat inbox-chat-empty"><p class="muted">Elige una conversación o abre una nueva.</p></section>';
+    const found = threadContact(thread);
+    const name = contactName(found);
+    const phoneUrl = found && app.whatsappUrl(found.record.phone, '');
     const first = String(found?.record.name || '').trim().split(/\s+/)[0] || '';
     const hello = 'Hola' + (first ? ' ' + first : '') + '. ';
     const replies = [
@@ -460,16 +584,13 @@
       ['Concertar visita', hello + '¿Qué día y a qué hora te viene bien que pasemos a verlo?'],
       ['Agradecer', hello + 'Gracias por contactar con nosotros. He anotado tu consulta y te respondo lo antes posible.']
     ].map(([label, message]) => '<button class="btn btn-sm" type="button" data-action="inbox-reply" data-message="' + app.esc(message) + '">' + label + '</button>').join('');
-    const mainAction = !phoneUrl ? '<p class="hint">Añade un teléfono válido en la ficha para poder escribirle por WhatsApp.</p>'
-      : connected ? app.btn('Enviar', 'inbox-composer-send', 'btn-primary', ' type="button"')
-        : '<a class="btn btn-primary" href="' + app.esc(phoneUrl) + '" target="_blank" rel="noopener" data-action="inbox-open-whatsapp">Enviar por WhatsApp</a>';
     const digits = found ? app.phoneDigits(found.record.phone) : '';
     return '<section class="card inbox-chat" aria-label="Conversación con ' + app.esc(name) + '"><header class="inbox-chat-head"><button type="button" class="icon-btn inbox-back" data-action="inbox-back" aria-label="Volver a las conversaciones">←</button><div><h2>' + app.esc(name) + '</h2><small>' + app.esc(found?.record.phone || 'Sin teléfono') + '</small></div>' +
       (phoneUrl ? '<a class="btn btn-sm" href="tel:+' + digits + '">Llamar</a>' : '') +
       (found ? app.btn('Ficha', 'detail', 'btn-sm', ' data-type="' + found.type + '" data-id="' + app.esc(found.record.id) + '"') : '') + '</header>' +
-      '<div class="inbox-history">' + (messages || '<p class="muted">Escribe el primer mensaje.</p>') + '</div>' +
+      '<div class="inbox-history">' + renderMessages(thread) + '</div>' +
       '<form class="inbox-composer" data-thread-id="' + app.esc(thread.id) + '"><div class="inbox-replies">' + replies + '</div><textarea id="inbox-text" aria-label="Escribe un mensaje" placeholder="Escribe un mensaje…" maxlength="4000" rows="2"></textarea>' +
-      '<div class="inbox-composer-actions">' + mainAction + app.btn('Anotar como recibido', 'inbox-save-incoming', 'btn-sm', ' type="button"') + app.btn('Guardar borrador', 'inbox-save-draft', 'btn-sm', ' type="button"') + '</div></form></section>';
+      '<div class="inbox-composer-actions"><span data-inbox-main>' + renderMainAction(thread) + '</span>' + app.btn('Anotar como recibido', 'inbox-save-incoming', 'btn-sm', ' type="button"') + app.btn('Guardar borrador', 'inbox-save-draft', 'btn-sm', ' type="button"') + '</div></form></section>';
   }
 
   function threadContact(thread) {
@@ -487,6 +608,8 @@
     return Boolean(last && !last.sent);
   };
   function inboxPending() {
+    // Se llama en cada pantalla: al crear o completar una ficha, sus mensajes pendientes ya tienen dónde ir.
+    if (phoneUnknown.length) setTimeout(refreshPhone, 0);
     try { return readInbox().filter(needsReply).length; } catch (_) { return 0; }
   }
   // Los mensajes heredados de la bandeja antigua llevan una fecha ficticia del año 2000.
@@ -759,6 +882,43 @@
     }
     if (action === 'inbox-save-incoming' || action === 'inbox-save-draft') {
       if (addMessage({ draft: action === 'inbox-save-draft' })) app.render();
+      return true;
+    }
+    if (action === 'inbox-phone-access' || action === 'inbox-phone-details') {
+      phoneBridge.openWhatsAppSettings(action === 'inbox-phone-details');
+      return true;
+    }
+    if (action === 'inbox-phone-send') {
+      const entry = addMessage({ draft: true });
+      if (entry) {
+        app.render();
+        sendFromPhone(entry);
+      }
+      return true;
+    }
+    if (action === 'inbox-phone-resend') {
+      sendFromPhone(app.data.inbox.find(row => row.id === target.dataset.id && row.draft));
+      return true;
+    }
+    if (action === 'inbox-phone-lead') {
+      const last = phoneUnknown.findLast(message => message.chat === target.dataset.chat);
+      if (last) app.openForm('lead', null, { name: last.name, phone: last.phone, source: 'WhatsApp' });
+      return true;
+    }
+    if (action === 'inbox-phone-assign' || action === 'inbox-phone-remove') {
+      const messages = phoneUnknown.filter(message => message.chat === target.dataset.chat);
+      if (action === 'inbox-phone-remove') {
+        if (!confirm('¿Quitar estos mensajes de la app? En WhatsApp se conservan.')) return true;
+        phoneBridge.removeWhatsAppMessages(JSON.stringify(messages.map(message => message.id)));
+      } else {
+        const value = target.parentElement.querySelector('[data-phone-contact]').value;
+        if (!value) { app.toast('Elige primero la ficha.', 'bad'); return true; }
+        const [type, ...parts] = value.split(':');
+        if (!savePhoneMessages(messages, () => ({ type, contactId: parts.join(':') })).done.length) return true;
+        activeThread = value;
+      }
+      refreshPhone();
+      app.render();
       return true;
     }
     if (action === 'inbox-composer-send') {
