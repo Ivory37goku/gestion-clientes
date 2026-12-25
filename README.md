@@ -1,6 +1,10 @@
+<img src="presentacion.png" width="100%" alt="工V龱尺ㄚ㇌7 · Gestión Clientes · Clientes · Obras · Facturación">
+
 # Gestión Clientes
 
-**CRM de trabajo para instaladores fotovoltaicos.** Gestiona leads, clientes, obras, presupuestos, facturas, tareas y conversaciones desde una misma ficha, en web, Android, Windows y Linux.
+Organiza una instalación fotovoltaica desde la primera consulta hasta el último cobro. En la ficha del cliente puedes consultar conversaciones, preparar presupuestos y seguir el avance de cada obra, incluso sin conexión.
+
+[Descargas](#descargas) · [Flujo diario](#flujo-diario-recomendado) · [Copias y sincronización](#sincronización-y-copias) · [Desarrollo](#desarrollo)
 
 [![Versión estable](https://img.shields.io/badge/versi%C3%B3n-v1.0.76-7abf35)](https://github.com/Ivory37goku/gestion-clientes/releases/tag/v1.0.76)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
