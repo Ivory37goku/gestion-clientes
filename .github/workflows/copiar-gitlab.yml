@@ -1,0 +1,37 @@
+# Copia a GitLab lo que se sube a GitHub. Necesita el secreto GITLAB_TOKEN (alcance write_repository).
+# Al subir, copia esa rama o etiqueta. Cada día (o a mano), repasa todas.
+# Nunca fuerza: si GitLab tiene cambios propios, el trabajo falla y se revisa a mano.
+name: Copiar a GitLab
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 5 * * *'
+permissions:
+  contents: read
+concurrency: copiar-gitlab-${{ github.ref }}
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Copiar a GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          DESTINO: https://gitlab.com/Ivory37goku/gestion-clientes.git
+        run: |
+          if [ -z "$GITLAB_TOKEN" ]; then
+            echo '::warning::Falta el secreto GITLAB_TOKEN: no se ha copiado nada.'
+            exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            refs=("$GITHUB_REF:$GITHUB_REF")
+          else
+            git remote set-head origin --delete
+            refs=('refs/remotes/origin/*:refs/heads/*' 'refs/tags/*:refs/tags/*')
+          fi
+          git -c credential.helper= -c 'credential.helper=!f() { echo username=oauth2; echo "password=$GITLAB_TOKEN"; }; f' \
+            push -o ci.skip "$DESTINO" "${refs[@]}"
